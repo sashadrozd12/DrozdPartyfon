@@ -1,0 +1,45 @@
+import {duration,reserve} from './domain.ts'
+import type {Job,Span,Day} from './model.ts'
+import {midnight,offset} from './time.ts'
+export const labels={load:'Загрузка', setup:'Монтаж', buffer:'Запас', wait:'Ожидание',show:'Ивент', back:'До склада',duty:'Дежурство',tear:'Демонтаж'}
+export type Phase=keyof typeof labels
+export type Block=Span & {phase:Phase}
+export const phases=(job:Job):Block[]=>{
+  const blocks:Block[]=[]
+  function add(phase:Phase,start:string,end:string){if(start&&end&&start<end)blocks.push({phase,start,end})}
+  const {load,setup,ready,start,end,warehouse,assembly,duty,teardown}=job
+  if(!assembly.length){
+    add('load',load,setup)
+    add('setup',setup,ready)
+  }else{
+    for(const span of assembly){
+      if(span.start<setup && span.end>setup){
+        add('load',span.start,setup);add('setup',setup,span.end)
+      }else add('setup',span.start,span.end)
+    }
+  }
+  const until=ready?offset(ready,reserve(job)):''
+  add('buffer',ready,until)
+  const actual=assembly.slice().sort((a,b)=>a.start.localeCompare(b.start))
+  // An early finish moves the start of waiting, just as a late finish does.
+  let cursor=actual[0]?.end??until
+  for(const s of actual.slice(1)){
+    if(s.end<=cursor||s.start>=start)continue
+    add('wait',cursor,s.start)
+    cursor=s.end
+  }
+  add('wait',cursor,start)
+  add('show',start,end)
+  if(teardown && job.participation!=='setup') add('tear',teardown.start,teardown.end)
+  else add('back',end,warehouse)
+  if(duty)add('duty',duty.start,duty.end)
+  return blocks.sort((a,b)=>a.start.localeCompare(b.start))
+}
+export function daily(job:Job,day:Day){
+  const first=midnight(day),last=offset(first,1440)
+  return phases(job).filter(s=>s.start<last&&s.end>first).map(s=>{
+    const from=s.start<first?0:duration(first,s.start)
+    const to=s.end>last?1440:duration(first,s.end)
+    return {...s,from,to}
+  })
+}

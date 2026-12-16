@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseJob } from '../src/parse.ts'
+
+const example = `Описание\t\t
+Павильон Север время готвоности уточняется. 45 мин. 21:00 конец, 22:00 начало демонтажа.
+Состояние\t
+Не выдан
+Статус   Загрузка в ТС завершена
+Бригада/склад
+Долгосрочный прокат
+Время доступа на площадку
+Начало загрузки на складе\t\t
+
+03.05.2031 08:15
+Старт монтажа (бронь)   03.05.2031 9:40
+Время готовности\n04.05.2031 01:15
+Дата начала ивента: 04.05.2031 16:00
+Дата окончания ивента 04.05.2031 21:00
+Прибытие на склад 04.05.2031 23:59
+Масса, кг   2 345,07
+Мощность, ВТ\n35\u00a0080,00
+Объём, м. куб. 30,1234`
+
+test('parses a pasted clipboard block without losing minutes or decimals', () => {
+  for (const raw of [example, example.replaceAll('\n', '\r\n'), example.replace(/\s+/g,' ')]) {
+    const job = parseJob(raw)
+    assert.equal(job.venue, 'Павильон Север')
+    assert.equal(job.address, '')
+    assert.equal(job.load, '2031-05-03T08:15')
+    assert.equal(job.setup, '2031-05-03T09:40')
+    assert.equal(job.ready, '2031-05-04T01:15')
+    assert.equal(job.start, '2031-05-04T16:00')
+    assert.equal(job.end, '2031-05-04T21:00')
+    assert.equal(job.warehouse, '2031-05-04T23:59')
+    assert.deepEqual([job.mass, job.power, job.volume, job.crew], ['2345,07', '35080,00', '30,1234', ''])
+    assert.equal(job.confirmed, false)
+    assert.equal(job.note, '')
+    assert.equal(job.teardown, undefined)
+    assert.deepEqual(job.assembly, [])
+  }
+})
+
+test('does not infer missing dates, staff, unload or duty from equipment and notes', () => {
+  const job = parseJob('Описание\nЗал 2. 6 приборов\nБригада/склад\n5-я смена\nСтарт монтажа\nВремя готовности 30.02.2031 00:00\nДата начала ивента 01.03.2031 00:00')
+  assert.equal(job.ready, '')
+  assert.equal(job.setup, '')
+  assert.equal(job.start, '2031-03-01T00:00')
+  assert.equal(job.crew, '')
+  assert.equal(job.duty, undefined)
+})
+
+test('explicit venue, address and headcount override free text', () => {
+  const job = parseJob('Площадка: Летний зал\nАдрес: Лесная 2\nКоличество сотрудников: 12\nОписание\n4 монитора')
+  assert.equal(job.venue, 'Летний зал')
+  assert.equal(job.crew, '12')
+  assert.equal(job.address, 'Лесная 2')
+  assert.notEqual(job.id, parseJob().id)
+})

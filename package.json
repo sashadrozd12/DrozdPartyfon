@@ -1,0 +1,41 @@
+{
+  "name": "drozdpartyfon",
+  "version": "1.0.0",
+  "description": "Календарь и учёт работ на мероприятиях",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "dev": "vite",
+    "build:live": "tsc --noEmit && vite build --mode live --outDir dist-live",
+    "preview:live": "vite preview --outDir dist-live --host 127.0.0.1 --port 4177 --strictPort --bypass-lock",
+    "preview:demo": "vite preview --outDir dist --host 127.0.0.1 --port 4176 --strictPort --bypass-lock",
+    "test:browser": "node tests/browser.mjs",
+    "build": "tsc --noEmit && vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sashadrozd12/DrozdPartyfon.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/sashadrozd12/DrozdPartyfon/issues"
+  },
+  "homepage": "https://github.com/sashadrozd12/DrozdPartyfon#readme",
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@supabase/supabase-js": "^2.120.1",
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

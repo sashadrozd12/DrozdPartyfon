@@ -1,0 +1,75 @@
+:root{
+  font-family:'Manrope Variable',system-ui,sans-serif;
+  --bg:color-mix(in srgb,var(--base) 23%,#fbfcfd);
+  --paper:color-mix(in srgb,var(--surface) 6%,white);
+  --line:color-mix(in srgb,var(--edge) 37%,#f2f4f6);
+  --tint:color-mix(in srgb,var(--accent) 9%,var(--paper));
+  --gutter:clamp(16px,3.3cqw,68px);
+  --shadow:0 12px 45px #061e2921,0 1px 5px #0e232714;
+  color:var(--ink);background:var(--bg);font-synthesis:none;
+  -webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums;
+}
+:root[data-theme=dark]{--bg:var(--base);--paper:var(--surface);--line:var(--edge)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+#root{position:absolute;left:var(--x);top:var(--y);width:var(--width);height:var(--height);transform-origin:top left;overflow:hidden;container-type:size;background:var(--bg);isolation:isolate}
+#root{transform:rotate(var(--angle,0deg))}
+[hidden]{display:none!important}
+.app-shell{height:100%;display:flex;flex-direction:column;min-height:0}
+button,input,textarea,select{font:inherit;color:inherit;accent-color:var(--accent)}
+button{cursor:pointer;appearance:none;border:0;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,input,textarea,select{transition:background .14s,border-color .14s}
+button:active:not(:disabled){filter:brightness(.93)}
+svg{width:1.28em;height:1.28em;flex:none}
+.btn,.icon-btn{background:var(--paper);border:1px solid var(--line);border-radius:11px;height:40px;padding:0 15px;font-size:14px;font-weight:720;white-space:nowrap;flex-shrink:0}
+.icon-btn{width:40px;padding:0;font-size:16px}
+.btn.primary{background:var(--accent);border:1px solid transparent;color:var(--on-accent)}
+.btn:hover,.icon-btn:hover,.app-menu button:hover,.choices button:hover,.pref-open:hover{background:var(--tint)}
+.btn.primary:hover{background:color-mix(in srgb,var(--accent) 92%,black)}
+.app-header{display:flex;align-items:center;gap:clamp(30px,5cqw,90px);background:var(--paper);border-bottom:1px solid var(--line);height:76px;padding:0 var(--gutter);flex-shrink:0}
+.brand,.app-header nav,.header-right{display:flex;align-items:center}
+.brand{gap:10px;font-size:21px;letter-spacing:-.9px;white-space:nowrap}
+.brand b{font-weight:820}
+.brand b span{color:var(--accent)}
+.brand i{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 72%,#74fce5),var(--accent) 50%,color-mix(in srgb,var(--accent) 76%,black));color:var(--on-accent);box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 16%,transparent)}
+.app-header nav{height:100%;gap:clamp(15px,2.4cqw,42px)}
+.app-header nav button{position:relative;font-size:15px;height:100%;font-weight:670;color:var(--muted);white-space:nowrap}
+.app-header nav button[aria-pressed=true],.app-header nav button:hover{color:var(--accent)}
+.app-header nav button[aria-pressed=true]::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:4px 4px 0 0;background:var(--accent)}
+.header-right{margin-left:auto;gap:12px}
+.demo{font-size:11px;font-weight:760;text-transform:uppercase;letter-spacing:1px;color:var(--muted);background:var(--bg);padding:5px 9px;border-radius:7px;margin-right:5px}
+.add-job span{margin-left:-4px}
+.menu-anchor{position:relative}
+.app-menu{background:var(--paper);position:absolute;right:0;top:calc(100% + 6px);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px;padding:6px;min-width:225px;z-index:20;max-height:calc(100cqh - 65px);overflow:auto}
+.app-menu button{display:flex;width:100%;justify-content:flex-start;border-radius:10px;gap:12px;font-size:14px;font-weight:680;padding:12px}
+.app-menu p{font-size:12px;color:var(--muted);margin:5px 10px 8px;line-height:1.5}
+.shade,.auth{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:#09212240;transition:opacity .25s;padding:12px}
+.shade.preview{opacity:0}
+.prefs,.auth form{background:var(--paper);box-shadow:var(--shadow);width:min(640px,95cqw);padding:20px;border-radius:18px;max-height:calc(100cqh - 24px);overflow:auto}
+.prefs header,.pref-open,.choices button{display:flex;align-items:center;gap:12px}
+.prefs header{margin-bottom:16px}
+.prefs h2{flex:1;margin:0;font-size:19px}
+.prefs p{line-height:1.8}
+.pref-open,.choices button{padding:10px;width:100%;font-weight:680;justify-content:flex-start;border-radius:12px;font-size:14px}
+.pref-open span{margin-left:auto;color:var(--muted)}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px}
+.choices button{touch-action:pan-y;-webkit-touch-callout:none}
+.swatch{display:inline-block;width:36px;height:36px;border-radius:11px;box-shadow:inset 0 0 0 1px #9993}
+.auth{background:var(--bg)}
+.auth form{display:grid;gap:14px;width:min(380px,95cqw);padding:26px}
+@container (height < 420px){.auth form{padding:14px 20px;gap:8px}.auth input{padding:7px}}
+.auth label{display:grid;gap:5px;font-size:14px;font-weight:680}
+.auth input{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+[role=alert]{color:var(--danger)}
+@container (height < 610px) or (width < 940px){
+  .app-header{height:48px;gap:26px;padding:0 16px}
+  .brand{font-size:17px;gap:7px}.brand i{width:30px;height:30px;border-radius:9px}
+  .app-header nav{gap:17px}.app-header nav button,.btn{font-size:12px;gap:6px}
+  .btn,.icon-btn{height:32px;padding:0 10px;border-radius:9px}.icon-btn{width:32px;padding:0}
+  .header-right{gap:7px}.add-job span{display:none}.demo{font-size:9px;margin:0}
+}
+@container (width < 730px){.brand b,.app-header .demo{display:none}.app-header{gap:14px;padding:0 10px}.app-header nav button{font-size:12px}}
+@container (width < 520px){.app-header nav button svg{display:none}.app-header .brand{display:none}.app-header nav{gap:12px}}
+@container (height < 440px){.prefs header{margin-bottom:5px}.choices button{padding:5px}.swatch{width:28px;height:28px}}

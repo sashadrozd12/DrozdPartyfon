@@ -1,0 +1,176 @@
+.lg-root {
+  margin:0 var(--gutter) 18px;
+  container-type: inline-size;
+  position:relative; flex:1; min-height:0; display:flex; flex-direction:column;
+  color:var(--ink); font-size:14px; font-variant-numeric:tabular-nums;
+  --lg-columns: 1.1fr minmax(0,2.7fr) 1.15fr 1.15fr 1.1fr 1.4fr;
+  --lg-space:clamp(10px,1.45vw,22px);
+  --lg-radius:14px;
+}
+.lg-root :where(button:not(.btn,.icon-btn)) {
+  appearance:none; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer;
+}
+.lg-root button:focus-visible {outline:2px solid var(--accent); outline-offset:-2px}
+.lg-tools,.lg-period,.lg-views,.lg-next,.lg-payment>div,.lg-options button {
+  display:flex; align-items:center; gap:8px;
+}
+.lg-tools {flex:none; padding:14px 0; gap:10px; white-space:nowrap}
+@container (height < 610px) or (width < 940px){
+  .lg-root {margin:0 14px 8px}
+}
+.lg-next {color:var(--muted); margin-left:6px; font-size:13px}
+.lg-next b {color:var(--ink)}
+.lg-next svg {color:var(--accent)}
+.lg-period {position:relative; gap:1px}
+.lg-root .lg-dismiss {position:absolute; inset:0; z-index:4}
+.lg-options,.lg-payment {background:var(--paper); border:1px solid var(--line); border-radius:var(--lg-radius); box-shadow:0 12px 40px #1a324e20}
+.lg-options {position:absolute; top:calc(100% + 5px); left:0; z-index:5; min-width:190px; padding:4px}
+.lg-root .lg-options button {justify-content:space-between; width:100%; padding:10px 12px; font-size:13px; border-radius:10px}
+.lg-root .lg-options button:hover {background:var(--tint)}
+.lg-views {margin-left:auto; background:var(--bg); padding:3px; border-radius:11px; border:1px solid var(--line); gap:0}
+.lg-root .lg-views button,.lg-root .lg-action {display:grid; place-items:center; color:var(--muted); height:32px; width:36px; border-radius:8px}
+.lg-root .lg-views button[aria-pressed=true] {background:var(--paper); color:var(--accent); box-shadow:0 1px 5px #16363d1a}
+.lg-income {
+  display:flex; flex:none; margin:0 0 12px; background:var(--paper);
+  border:1px solid var(--line); border-radius:var(--lg-radius); overflow:hidden;
+}
+.lg-root .lg-sum {
+  display:flex; flex:1 1 0; min-width:0; justify-content:flex-start; gap:9px;
+  padding:12px var(--lg-space); font-size:13px;
+}
+.lg-root .lg-sum+.lg-sum {border-left:1px solid var(--line)}
+.lg-root .lg-sum:disabled {opacity:1; cursor:default}
+.lg-sum span,.lg-sum svg,.lg-detail-head span,.lg-income-row span {color:var(--muted)}
+.lg-sum span {font-weight:600; white-space:nowrap}
+.lg-sum b {font-weight:780; font-size:15px; overflow-wrap:anywhere; text-align:left}
+.lg-received b {color:var(--accent)}
+.lg-sum svg {margin-left:auto; width:15px; height:15px}
+.lg-sum[aria-pressed=true] svg {transform:rotate(180deg)}
+.lg-root .lg-sum:is([aria-pressed=true],:hover:enabled),.lg-root .lg-income-row:hover {background:var(--tint)}
+.lg-detail-head,.lg-root .lg-income-row {
+  display:flex; align-items:center; gap:14px; padding:10px var(--lg-space);
+  border-bottom:1px solid var(--line); text-align:left; width:100%;
+}
+.lg-detail-head {position:sticky; top:0; background:var(--paper)}
+.lg-detail-head span {font-size:12px}
+.lg-detail-head button,.lg-income-row b {margin-left:auto}
+.lg-root .lg-income-row {min-height:44px}
+.lg-income-row strong {overflow-wrap:anywhere}
+.lg-income-row span {min-width:120px; white-space:nowrap; font-size:13px}
+.lg-income-row b {white-space:nowrap}
+.lg-income-row svg {color:var(--muted)}
+.lg-root .lg-income-row:last-child {border-bottom:none}
+.lg-list {
+  flex:1; min-height:0; overflow:auto; overscroll-behavior:contain;
+  background:var(--paper); border:1px solid var(--line); border-radius:var(--lg-radius);
+}
+.lg-main,.lg-labels {
+  display:grid; grid-template-columns:var(--lg-columns); align-items:center;
+  text-align:left; width:100%; gap:10px;
+}
+.lg-labels,.lg-root .lg-main {padding:14px 46px 14px var(--lg-space)}
+.lg-labels {
+  position:sticky; top:0; z-index:1; color:var(--muted); background:var(--paper);
+  border-bottom:1px solid var(--line); font-size:12px; font-weight:600;
+}
+.lg-row {
+  position:relative; background:var(--paper);
+  --lg-status:var(--accent);
+}
+.lg-row+.lg-row {border-top:1px solid var(--line)}
+.lg-row.lg-review {--lg-status:var(--danger)}
+.lg-row.lg-paid {--lg-status:color-mix(in srgb,#139661 80%,var(--ink))}
+.lg-row.lg-due {--lg-status:color-mix(in srgb,#c57a09 80%,var(--ink))}
+.lg-row.lg-upcoming {--lg-status:color-mix(in srgb,#4c85e0 80%,var(--ink))}
+.lg-row.lg-active {--lg-status:color-mix(in srgb,#8a54e5 78%,var(--ink))}
+.lg-active .lg-state>span {background:#6c42bf; color:white}
+.lg-active .lg-state svg {width:1.15em; height:1.15em}
+.lg-root .lg-main {
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  font-weight:600; font-size:13px; cursor:pointer; line-height:1.35;
+}
+.lg-root .lg-main:disabled {opacity:.55; cursor:default}
+.lg-main small {display:block; font-size:12px; font-weight:500; color:var(--muted); margin-top:3px}
+.lg-date {font-weight:650}
+.lg-place {min-width:0}
+.lg-place strong,.lg-place small {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+.lg-place strong {font-size:15px; font-weight:700}
+.lg-state {display:flex; align-items:start; flex-direction:column}
+.lg-state>span {display:inline-flex; gap:5px; align-items:center; padding:5px 9px; color:var(--lg-status); border-radius:8px;
+  background:color-mix(in srgb,var(--lg-status) 10%,var(--paper)); font-size:12px; font-weight:700}
+.lg-state i {background:currentColor; border-radius:50%; width:6px; height:6px; flex:none}
+.lg-state small {font-size:11px}
+.lg-root .lg-action {position:absolute; top:50%; right:5px; transform:translateY(-50%); height:40px}
+.lg-root .lg-action:is(:hover,[aria-pressed=true]) {color:var(--accent)}
+.lg-root .lg-picked,.lg-root .lg-main:enabled:hover {background:var(--tint)}
+.lg-root .lg-picked {box-shadow:inset 3px 0 var(--accent)}
+.lg-list:not(.lg-cards) :is(.lg-setup,.lg-teardown,.lg-duty) small {display:none}
+.lg-list.lg-cards {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));
+  align-content:start; align-items:stretch; gap:12px;
+  background:transparent; border:0; border-radius:0;
+}
+.lg-cards .lg-row {border:1px solid var(--line); border-left:4px solid var(--lg-status); border-radius:var(--lg-radius); overflow:hidden}
+.lg-cards .lg-main {height:100%; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding-right:var(--lg-space)}
+.lg-cards .lg-place {grid-row:2; grid-column:1/-1}
+.lg-cards .lg-place strong {white-space:normal; overflow-wrap:anywhere}
+.lg-cards .lg-state {grid-row:1; grid-column:2/4; flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px; justify-content:flex-end; padding-right:32px}
+.lg-cards .lg-action {top:8px; transform:none}
+.lg-cards :is(.lg-setup,.lg-teardown,.lg-duty) {border-top:1px solid var(--line); padding-top:6px}
+.lg-cards :is(.lg-setup,.lg-teardown,.lg-duty) small {margin-bottom:3px}
+.lg-bars .lg-main {grid-template-columns:1.1fr 1.7fr 3.75fr 1fr 1.4fr}
+.lg-plot {display:grid; gap:8px}
+.lg-plot>span {display:grid; align-items:center; grid-template-columns:72px 1fr 92px; gap:8px}
+.lg-plot small {margin:0}
+.lg-track {height:7px; background:var(--line); border-radius:5px}
+.lg-track i {display:block; background:var(--accent); height:100%; border-radius:inherit}
+.lg-plot>span+span i {background:#d49343}
+.lg-plot b {font-weight:600; font-size:12px}
+.lg-empty {color:var(--muted); text-align:center; padding:32px 0; grid-column:1/-1}
+.lg-overlay {
+  position:absolute; inset:0; z-index:10; background:#0b283b30; border-radius:var(--lg-radius);
+  display:grid; place-items:center; overflow:auto;
+}
+.lg-payment {width:min(360px,95%); padding:18px; display:grid; gap:14px}
+.lg-payment>div {justify-content:space-between}
+.lg-payment label {display:grid; gap:6px; font-size:12px; color:var(--muted)}
+.lg-payment input {width:100%; padding:9px; font:inherit; font-size:15px; background:var(--bg); color:var(--ink); border-radius:10px; border:1px solid var(--line)}
+.lg-payment [role=alert],.lg-payment button[type=button].btn {color:var(--danger)}
+.lg-payment button[type=submit] {margin-left:auto}
+@container (max-width: 930px) {
+  .lg-tools {padding:7px 0; gap:6px}
+  .lg-income {margin-bottom:7px; border-radius:10px}
+  .lg-root .lg-sum {padding:8px 10px; font-size:11px; gap:5px}
+  .lg-sum b {font-size:12px}
+  .lg-detail-head,.lg-root .lg-income-row {font-size:12px; padding:6px 10px; gap:8px}
+  .lg-income-row span,.lg-detail-head span {font-size:11px}
+  .lg-income-row span {min-width:94px}
+  .lg-root .lg-income-row {min-height:38px}
+  .lg-root .lg-main,.lg-labels {font-size:11px; padding:8px 36px 8px 10px; gap:7px; --lg-columns:1fr minmax(0,2.1fr) 1.35fr 1.1fr 1fr 1.4fr}
+  .lg-main small,.lg-state>span,.lg-plot b {font-size:10px}
+  .lg-place strong {font-size:12px}
+  .lg-state>span {padding:5px 6px}
+  .lg-root .lg-action {right:0; width:32px}
+  .lg-plot>span {grid-template-columns:52px 1fr 65px; gap:5px}
+  .lg-list.lg-cards {grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px}
+  .lg-cards .lg-main {padding:10px}
+  .lg-cards .lg-action {top:2px}
+  .lg-options {top:100%}
+  .lg-root .lg-options button {padding:7px 10px}
+  .lg-tools .btn,.lg-next {font-size:12px}
+  .lg-tools .btn {padding:7px 10px}
+  .lg-payment {padding:12px; gap:9px}
+}
+@container (max-width: 850px) {
+  .lg-root .lg-sum {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 4px; padding:5px 10px; text-align:left}
+  .lg-sum span {font-size:10px}
+  .lg-sum b {grid-row:2}
+  .lg-sum svg {grid-column:2; grid-row:1/3; align-self:center}
+}
+@container (max-width: 745px) {
+  .lg-next span,.lg-tools .btn.primary span {display:none}
+  .lg-views button {max-width:30px}
+  .lg-next {margin-left:0; gap:4px}
+  .lg-state i {display:none}
+  .lg-bars .lg-main {grid-template-columns:1fr 1.5fr 3.6fr .85fr 1.2fr}
+}

@@ -1,0 +1,127 @@
+// After npm run build, run with node tests/browser.mjs on a machine with Chrome.
+import {chromium} from 'playwright-core'
+import {preview} from 'vite'
+import assert from 'node:assert/strict'
+const server=await preview({preview:{host:'127.0.0.1',port:0,open:false}})
+const url=server.resolvedUrls.local[0]
+const browser=await chromium.launch({channel:'chrome'})
+const errors=[]
+try{
+  for(const [width,height] of [[1366,800],[812,375],[360,800]]){
+    const mobile=width<1000
+    const p=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,locale:'ru-RU',timezoneId:'America/New_York'})
+    p.setDefaultTimeout(4500)
+    p.on('pageerror',err=>errors.push(err.message))
+    const button=name=>p.getByRole('button',{name,exact:true})
+    const click=name=>button(name).click()
+    await p.goto(url)
+    await p.waitForSelector('.demo')
+    await p.evaluate(()=>document.fonts.ready)
+    assert.equal(await p.locator('html').getAttribute('data-rotated'),String(height>width))
+    assert.equal(await p.locator('.day-row').count(),7)
+    assert.equal(await p.locator('.board').evaluate(el=>el.scrollHeight<=el.clientHeight+1),true)
+    await p.locator('.add-job').click()
+    await click('Ввести вручную')
+    assert.equal(await p.locator('.ed-time input').count(),6)
+    await click('Назад')
+    await p.locator('.add-job').click()
+    const stamp=await p.evaluate(()=>new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Minsk'}))
+    await p.locator('textarea').evaluate((el,stamp)=>{
+      const data=new DataTransfer()
+      const fields=['Начало загрузки на складе','Старт монтажа (бронь)','Время готовности','Дата начала ивента','Дата окончания ивента','Прибытие на склад']
+      data.setData('text/plain','Площадка Тест-Сцена\n'+fields.map((f,i)=>f+'\n'+stamp+' '+['06:00','08:00','12:00','16:00','20:00','22:00'][i]).join('\n'))
+      el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+    },stamp)
+    assert.equal(await p.getByPlaceholder('Название').inputValue(),'Тест-Сцена')
+    await p.getByPlaceholder('Улица, дом').fill('Новая, 9')
+    await click('Готово')
+    await p.locator('.schedule-item').filter({hasText:'Тест-Сцена'}).click()
+    await click('Только монтаж')
+    await click('Факт монтажа')
+    await click('Завершить')
+    await click('Учёт работ')
+    for(const name of ['Таблица','Карточки','Диаграмма']){
+      await click(name)
+      assert.equal(await p.locator('.lg-main').filter({hasText:'Тест-Сцена'}).count(),1)
+      assert.equal(await p.locator('.lg-list').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
+    }
+    await click('Таблица')
+    await click('Выбрать для оплаты · Тест-Сцена')
+    await click('Выбрать для оплаты · Студия «Пульс»')
+    await click('Оплачено')
+    await click('Сохранить')
+    await click('Изменить оплату · Тест-Сцена')
+    await click('Отменить оплату')
+    await p.getByText('Оплата отменена').waitFor()
+    await p.locator('.lg-main').filter({hasText:'Тест-Сцена'}).click()
+    await p.getByLabel('Заработок, BYN').fill('160,25')
+    await click('Готово')
+    await p.locator('.lg-expected').first().click()
+    await p.locator('.lg-income-row').filter({hasText:'Тест-Сцена'}).getByText(/160,25/).waitFor()
+    await click('Вернуться к списку работ')
+    await click('Календарь')
+    await click('День')
+    await click('Изменить дежурство')
+    await p.locator('input[type=range]').first().press('ArrowRight')
+    await click('Готово')
+    await p.locator('.duty-form').waitFor({state:'hidden'})
+    await click('Месяц')
+    assert.ok(await p.locator('.month-grid button').count()>=28)
+    await click('Столбцы')
+    assert.ok(await p.locator('.column').count()>=28)
+    const parallel=p.locator('.column').filter({hasText:'Тест-Сцена'}).locator('.schedule-item')
+    assert.ok(await parallel.count()>=2)
+    assert.ok(await parallel.evaluateAll(items=>items.every(el=>el.clientWidth>=140)))
+    await click('Меню')
+    await click('Настройки')
+    if(!mobile){
+      await click('На весь экран')
+      await p.waitForFunction(()=>Boolean(document.fullscreenElement))
+      await click('Выйти из полноэкранного режима')
+      await p.waitForFunction(()=>!document.fullscreenElement)
+    }
+    for(let i=1;i<=4;i++){
+      await click('Повернуть на 90°')
+      assert.equal(await p.locator('html').getAttribute('data-angle'),String(((width<height?1:0)+i)%4*90))
+      assert.ok(await p.locator('#root').evaluate(el=>Math.abs(el.getBoundingClientRect().right-innerWidth)<2))
+    }
+    await p.getByRole('button',{name:/Тема/}).click()
+    assert.equal(await p.locator('.choices button').count(),12)
+    await p.locator('.choices button').first().click()
+    assert.equal(await p.locator('.choices button').count(),8)
+    await p.locator('.choices button').first().click()
+    await click('Закрыть')
+    await click('Меню')
+    await click('Туториал')
+    await click('Закрыть')
+    for(let i=0;i<2;i++){
+      await p.locator('.add-job').click()
+      await click('Ввести вручную')
+      await p.getByPlaceholder('Название').fill('Зал на набережной')
+      await p.locator('.ed-time input').nth(3).fill('2037-01-31T12:30')
+      await click('Готово')
+      if(i){
+        await click('Вернуться')
+        await click('Готово')
+        await click('Сохранить всё равно')
+      }
+      await p.locator('.schedule-item.partial').first().waitFor()
+      assert.equal(await p.locator('.schedule-item.partial').count(),i+1)
+      assert.equal(await p.locator('.date-cell b').first().textContent(),'31')
+    }
+    await p.locator('.schedule-item.partial').first().click()
+    await p.locator('.ed-time input').nth(3).fill('2037-01-31T15:00')
+    await click('Готово')
+    await click('Сохранить всё равно')
+    await p.locator('.schedule-item.partial').first().click()
+    await p.getByText('Исходный план').click()
+    await p.locator('.ed-original dd').filter({hasText:'12:30'}).waitFor()
+    await click('Назад')
+    await p.close()
+    console.log('Passed',width,height)
+  }
+  assert.deepEqual(errors,[])
+}finally{
+  await browser.close()
+  await server.close()
+}

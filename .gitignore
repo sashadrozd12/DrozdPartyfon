@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-live/
+CLAUDE.md
+План разработки.md
+docs/
+.env*
+.tgcloud/
+.local/
+*.local
+*.log
+*.tsbuildinfo
+supabase/.temp/
+playwright-report/
+test-results/
