@@ -9,6 +9,7 @@
     "preview:live": "vite preview --outDir dist-live --host 127.0.0.1 --port 4177 --strictPort --bypass-lock",
     "preview:demo": "vite preview --outDir dist --host 127.0.0.1 --port 4176 --strictPort --bypass-lock",
     "test:browser": "node tests/browser.mjs",
+    "test:session": "node tests/session.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "repository": {

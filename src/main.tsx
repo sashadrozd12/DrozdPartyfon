@@ -7,7 +7,7 @@ import Calendar from './Calendar'
 import Ledger from './Ledger'
 import Editor from './Editor'
 import Settings,{applyTheme,currentTheme} from './Settings'
-import {init,login,logout,save,configured} from './storage'
+import {init,login,logout,save,configured,SessionLoadError,watchLogout} from './storage'
 import {minskToday} from './time'
 import {recordedDates,withHistory} from './domain'
 import type {Job} from './model'
@@ -53,12 +53,34 @@ function App(){
   const [fault,setFault]=useState('')
   const [busy,setBusy]=useState(false)
   const menu=useRef<HTMLDivElement>(null)
-  useEffect(()=>{
-    async function load(){
+  const signedIn=Boolean(jobs)
+  const reconnect=jobs===undefined && Boolean(fault)
+  function authFailed(error:unknown){
+    setJobs(error instanceof SessionLoadError?undefined:null)
+    setFault(error instanceof Error?error.message:'Не удалось проверить сеанс')
+  }
+  async function restore(){
+    setFault('')
+    try{
       const seed=import.meta.env.MODE==='live'||configured?[]:(await import('./examples')).examples(today)
       setJobs(await init(seed))
-    }
-    load().catch(e=>{setJobs(null);setFault(e.message)})
+    }catch(error){authFailed(error)}
+  }
+  function clearSession(){
+    setJobs(null);edit(null);pop(null);setFocus(undefined);setPage('calendar');setFault('')
+  }
+  useEffect(()=>{
+    if(!configured||!signedIn)return
+    const unsubscribe=watchLogout(clearSession)
+    return ()=>{void unsubscribe.then(stop=>stop())}
+  },[signedIn])
+  useEffect(()=>{
+    if(!reconnect)return
+    window.addEventListener('online',restore)
+    return ()=>window.removeEventListener('online',restore)
+  },[reconnect])
+  useEffect(()=>{
+    void restore()
     const t=setInterval(()=>setToday(minskToday()),30000)
     function key(e:KeyboardEvent){if(e.key==='Escape')pop(null)}
     function outside(e:PointerEvent){if(menu.current&&!menu.current.contains(e.target as Node))pop(p=>p==='menu'?null:p)}
@@ -71,7 +93,7 @@ function App(){
     const info=new FormData(e.currentTarget)
     setBusy(true);setFault('')
     try{setJobs(await login(String(info.get('login')),String(info.get('password'))))}
-    catch(err){setFault((err as Error).message)}finally{setBusy(false)}
+    catch(err){authFailed(err)}finally{setBusy(false)}
   }
   async function persist(changes:Job[]){
     const records=changes.map(j=>withHistory(j,jobs?.find(prev=>prev.id===j.id)))
@@ -83,12 +105,15 @@ function App(){
     })
   }
   async function signOut(){
-    try{await logout();setJobs(null);pop(null);setPage('calendar');setFault('')}catch(e){setFault((e as Error).message)}
+    try{await logout();clearSession()}catch(e){setFault((e as Error).message)}
   }
   function add(){pop(null);edit('new')}
   function select(p:Page){pop(null);if(p==='ledger')setFocus(undefined);setPage(p)}
   if(!jobs)return <div className="auth"><form onSubmit={submit}><Logo/>
-    {jobs===undefined?<p>Загрузка…</p>:<>
+    {reconnect?<><span role="alert">{fault}</span>
+      <button type="button" className="btn primary" onClick={restore}>Повторить</button>
+      <button type="button" className="btn" onClick={signOut}>Выйти</button>
+    </>:jobs===undefined?<p>Загрузка…</p>:<>
       <label>Логин<input required name="login" autoComplete="username"/></label>
       <label>Пароль<input required name="password" type="password" autoComplete="current-password"/></label>
       {fault&&<span role="alert">{fault}</span>}

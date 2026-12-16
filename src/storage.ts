@@ -1,26 +1,43 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js'
 import { milestones, type Job } from './model.ts'
 import { validate } from './domain.ts'
+import { sessionStorageForAuth } from './sessionStorage.ts'
 
 const url = import.meta.env?.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 // A partially configured production build must never silently open the demo.
 export const configured = import.meta.env?.MODE === 'live' || Boolean(url || key)
-let client: SupabaseClient | undefined
+let client: Promise<SupabaseClient> | undefined
 let memory: Map<string, Job> | undefined
+
+// Failure to download private data does not mean the user has signed out.
+export class SessionLoadError extends Error {}
 
 function database() {
   if (!url || !key) throw new Error('Проверьте настройки подключения к Supabase')
-  return client ??= createClient(url, key, {
-    auth: { storageKey: 'drozdpartyfon-auth', detectSessionInUrl: false },
-  })
+  return client ??= sessionStorageForAuth().then(storage => createClient(url, key, {
+    auth: {
+      storageKey: 'drozdpartyfon-auth',
+      storage,
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
+  }))
 }
 
-async function load(): Promise<Job[]> {
-  const db = database()
+export async function watchLogout(clear: () => void) {
+  const db = await database()
+  const { data } = db.auth.onAuthStateChange(event => {
+    if (event === 'SIGNED_OUT') clear()
+  })
+  return () => data.subscription.unsubscribe()
+}
+
+async function load(db: SupabaseClient): Promise<Job[]> {
   // An empty collection and an RLS denial both return []. Check access first.
   const access = await db.rpc('partyfon_is_owner')
-  if (access.error) throw new Error('Не удалось проверить доступ к данным')
+  if (access.error) throw new SessionLoadError('Не удалось проверить доступ к данным. Проверьте подключение.')
   if (access.data !== true) {
     await db.auth.signOut({ scope: 'local' })
     throw new Error('Этой учётной записи доступ закрыт')
@@ -29,7 +46,7 @@ async function load(): Promise<Job[]> {
   for (;;) {
     const { data, error } = await db.from('partyfon_jobs')
       .select('payload').order('id').range(jobs.length, jobs.length + 499)
-    if (error) throw new Error('Не удалось загрузить работы')
+    if (error) throw new SessionLoadError('Не удалось загрузить работы. Проверьте подключение.')
     jobs.push(...data.map(row => row.payload as Job))
     if (data.length < 500) return jobs
   }
@@ -40,9 +57,11 @@ export async function init(seed: Job[]): Promise<Job[] | null> {
     memory ??= new Map(seed.map(job => [job.id, structuredClone(job)]))
     return structuredClone([...memory.values()])
   }
-  const { data, error } = await database().auth.getSession()
+  const db = await database()
+  const { data, error } = await db.auth.getSession()
+  if (isAuthRetryableFetchError(error)) throw new SessionLoadError('Не удалось обновить сеанс. Проверьте подключение.')
   if (error) throw new Error('Не удалось проверить сеанс')
-  return data.session ? load() : null
+  return data.session ? load(db) : null
 }
 
 export async function login(login: string, password: string): Promise<Job[]> {
@@ -50,9 +69,10 @@ export async function login(login: string, password: string): Promise<Job[]> {
   const name = login.trim().toLowerCase()
   if (!name || !password) throw new Error('Введите логин и пароль')
   const email = name.includes('@') ? name : name.replace(/[^a-z0-9._-]/g, '-') + '@amestat.invalid'
-  const { error } = await database().auth.signInWithPassword({ email, password })
+  const db = await database()
+  const { error } = await db.auth.signInWithPassword({ email, password })
   if (error) throw new Error('Не удалось войти. Проверьте подключение, логин и пароль')
-  return load()
+  return load(db)
 }
 
 function comparable(value: unknown): string {
@@ -101,12 +121,14 @@ export async function save(jobs: Job[]): Promise<void> {
   }
   // PostgREST performs the entire batch in a single transaction.
   const rows = jobs.map(job => ({ id: job.id, payload: job }))
-  const { error } = await database().from('partyfon_jobs').upsert(rows, { onConflict: 'id' })
+  const db = await database()
+  const { error } = await db.from('partyfon_jobs').upsert(rows, { onConflict: 'id' })
   if (error) throw new Error('Не удалось сохранить изменения. Проверьте подключение и доступ')
 }
 
 export async function logout(): Promise<void> {
   if (!configured) return
-  const { error } = await database().auth.signOut({ scope: 'local' })
+  const db = await database()
+  const { error } = await db.auth.signOut({ scope: 'local' })
   if (error) throw new Error('Не удалось завершить сеанс')
 }
