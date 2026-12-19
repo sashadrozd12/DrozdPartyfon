@@ -10,14 +10,15 @@ const work={...parseJob(), venue:'Тестовый зал', load:'2032-12-31T08:
 test('split across New Year keeps the display and accounting consistent',()=>{
   const [dec,jan]=days('2032-12-31',7)
   assert.deepEqual(daily(work,dec).map(p=>p.to-p.from),[120,840])
-  assert.deepEqual(daily(work,jan).map(p=>p.to-p.from),[120,420,540,240,119])
+  assert.deepEqual(daily(work,jan).map(p=>p.to-p.from),[120,420,540,240,120])
+  assert.deepEqual(daily(work,'2033-01-02').map(p=>[p.phase,p.to-p.from]),[['tear',410],['back',120],['buffer',240]])
   assert.equal(summary(work).setup,'18–25 ч')
   assert.equal(offset(work.load,18*60),work.ready)
   assert.equal(rangeLabel(dec,7),'31 декабря 2032 – 6 января 2033')
 })
 test('actual assembly takes precedence over reserve and preserves breaks',()=>{
   const j={...work,assembly:[{start:work.load,end:'2033-01-01T03:15'},{start:'2033-01-01T11:00',end:'2033-01-01T12:15'}]}
-  assert.equal(phases(j).some(p=>p.phase==='buffer'),false)
+  assert.equal(phases(j).some(p=>p.phase==='buffer'&&p.start<work.start),false)
   assert.deepEqual(phases(j).filter(p=>p.phase==='wait').map(p=>[p.start.slice(11),p.end.slice(11)]),[['03:15','11:00'],['12:15','18:00']])
   assert.equal(summary(j).setup,'20 ч 30 мин')
 })
@@ -29,6 +30,6 @@ test('waiting begins at the actual finish even if the team finished early',()=>{
 })
 test('warehouse arrival and later unloading are separate boundaries',()=>{
   const j={...work,teardown:{start:work.end,end:'2033-01-02T00:45'}}
-  assert.deepEqual(daily(j,'2033-01-02').map(p=>[p.phase,p.from,p.to]),[['tear',0,45]])
+  assert.deepEqual(daily(j,'2033-01-02').map(p=>[p.phase,p.from,p.to]),[['back',0,45]])
   assert.equal(summary(j).teardown,'2 ч 45 мин')
 })

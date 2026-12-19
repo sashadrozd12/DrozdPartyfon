@@ -30,10 +30,54 @@ export function duration(start: Stamp, end: Stamp): number {
   return Number.isFinite(minutes) ? Math.max(0, minutes) : 0
 }
 
+export function shiftMinutes(stamp:Stamp, minutes:number):Stamp {
+  const date = new Date(Date.parse(stamp+'Z') + minutes*60_000)
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0,16) : ''
+}
+
+export function plannedAssembly(job: Job): Span {
+  return {start: job.load || job.setup, end: job.ready}
+}
+
+// Initial approximation based on the duration from loading to readiness.
+// Round the estimate, never the CRM timestamps or explicitly entered hours.
+function estimatedMinutes(job:Job) {
+  const setup = spanTime(plannedAssembly(job))
+  return Math.round(setup * 0.6 / 10) * 10
+}
+
+// Keep the CRM return as a milestone. The final time is the end of unloading.
+export function plannedTeardown(job: Job): Span {
+  const start = job.end
+  const loading = duration(job.load,job.setup)
+  const arrival = duration(start,job.warehouse)
+  const minutes = Math.max(estimatedMinutes(job), arrival + loading)
+  return {start, end: start && minutes ? shiftMinutes(start,minutes) : ''}
+}
+
+export function returnBoundary(job: Job, span: Span): Stamp {
+  const loading = duration(job.load,job.setup)
+  const total = duration(span.start,span.end)
+  if (!total) return ''
+  if (loading && loading < total) return shiftMinutes(span.end,-loading)
+  if (span.start<job.warehouse && job.warehouse<span.end) return job.warehouse
+  return span.end
+}
+
+// Only the explicit "Завершить" action turns the displayed times into facts.
+export function finalize(job: Job): Job {
+  return {
+    ...job, confirmed: true,
+    assembly: job.participation === 'teardown' ? []
+      : job.assembly.length ? job.assembly : [plannedAssembly(job)],
+    teardown: job.participation === 'setup' ? undefined : job.teardown ?? plannedTeardown(job),
+  }
+}
+
 export function reserve(job: Job): number {
   if (job.participation === 'teardown' || job.assembly.length) return 0
   // 40% of 150 minutes is one hour. Discard only the fractional reserve.
-  const extra = Math.floor(duration(job.load, job.ready) / 150) * 60
+  const extra = Math.floor(spanTime(plannedAssembly(job)) / 150) * 60
   return job.start ? Math.min(extra, duration(job.ready, job.start)) : extra
 }
 
@@ -46,31 +90,42 @@ function hours(minutes: number): string {
 
 const spanTime = (span: Span) => duration(span.start, span.end)
 
-function setupLabel(job: Job): string {
-  if (job.participation === 'teardown') return 'Не участвовал'
-  if (job.assembly.length) {
-    return hours(job.assembly.reduce((sum, span) => sum + spanTime(span), 0))
+export function teardownReserve(job: Job): number {
+  if (job.participation === 'setup' || job.teardown || job.confirmed) return 0
+  return Math.floor(spanTime(plannedTeardown(job)) / 150) * 60
+}
+
+export function workMinutes(job: Job) {
+  return {
+    setup: job.participation === 'teardown' ? 0 : job.assembly.length
+      ? job.assembly.reduce((sum, span) => sum + spanTime(span), 0)
+      : spanTime(plannedAssembly(job)),
+    teardown: job.participation === 'setup' ? 0 : spanTime(job.teardown ?? plannedTeardown(job)),
+    duty: job.duty ? spanTime(job.duty) : 0,
   }
-  if (!job.load || !job.ready) return '—'
-  const plan = duration(job.load, job.ready)
-  const extra = reserve(job)
+}
+
+const decimals = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2})
+function hourLabel(plan: number, extra: number, confirmed: boolean): string {
+  if (!plan) return '—'
+  if (confirmed) return decimals.format(plan/60) + ' ч'
   if (!extra) return hours(plan)
-  const lower = plan % 60 || extra % 60 ? hours(plan) : String(plan / 60)
-  return lower + '–' + hours(plan + extra)
+  return decimals.format(plan/60) + '–' + decimals.format((plan+extra)/60) + ' ч'
 }
 
 export function summary(job: Job) {
+  const minutes = workMinutes(job)
   return {
-    setup: setupLabel(job),
+    setup: job.participation === 'teardown' ? 'Не участвовал'
+      : hourLabel(minutes.setup, reserve(job), job.confirmed),
     teardown: job.participation === 'setup' ? 'Не участвовал'
-      : job.teardown ? hours(spanTime(job.teardown)) : '—',
-    duty: job.duty ? hours(spanTime(job.duty)) : '—',
+      : hourLabel(minutes.teardown, teardownReserve(job), job.confirmed),
+    duty: hourLabel(minutes.duty, 0, job.confirmed),
   }
 }
 
 export function recordedDates(job: Job): Stamp[] {
-  const spans = [...job.assembly, job.teardown, job.duty]
-  return [...milestones.map(k=>job[k]), ...spans.flatMap(s=>s?[s.start,s.end]:[])].filter(Boolean).sort()
+  return spans(job).flatMap(s=>[s.start,s.end]).filter(Boolean).sort()
 }
 
 export function withHistory(job:Job,previous?:Job):Job{
@@ -105,9 +160,13 @@ export function startOfWeek(jobs:Job[], today:Day):Day {
 function spans(job: Job): Span[] {
   const result:Span[]=[]
   const known=milestones.map(k=>job[k]).filter(Boolean)
+  if (job.warehouse && (job.teardown || job.participation==='setup' || job.warehouse<=job.end)) known.pop()
   if(known.length)result.push({start:known[0],end:known.at(-1)!})
   if (job.participation !== 'teardown') result.push(...job.assembly)
-  if (job.participation !== 'setup' && job.teardown) result.push(job.teardown)
+  if (job.participation !== 'setup') {
+    const span = job.teardown ?? plannedTeardown(job)
+    if (span.start && span.end) result.push({...span,end:shiftMinutes(span.end,teardownReserve(job))})
+  }
   if (job.duty) result.push(job.duty)
   return result
 }
@@ -128,7 +187,7 @@ export function status(job: Job, today: Day): keyof typeof stateNames {
     if(intervals.some(s=>s.start.slice(0,10)<=today))return 'active'
   }
   if (intervals.every(s => s.end.slice(0, 10) < today)) {
-    const knownEnd = job.participation==='setup' ? job.assembly.length || job.ready : job.warehouse
+    const knownEnd = job.participation==='setup' ? job.assembly.length || job.ready : plannedTeardown(job).end || job.warehouse
     return knownEnd ? 'review' : 'incomplete'
   }
   if (intervals.every(s => s.start.slice(0, 10) > today)) return 'upcoming'
@@ -142,8 +201,9 @@ function overlaps(a: Span, b: Span): boolean {
 export function validate(job: Job): string {
   if (!job.venue.trim()) return 'Укажите площадку'
   if(job.earnings.trim() && amount(job.earnings)===undefined)return 'Введите сумму в BYN с точностью до копейки'
-  const entered=milestones.map(key=>job[key]).filter(Boolean)
-  if (entered.some(stamp=>!validStamp(stamp))) return 'Проверьте даты и время'
+  if (milestones.some(key=>job[key]&&!validStamp(job[key]))) return 'Проверьте даты и время'
+  // CRM may put a placeholder return time at or before the end of the show.
+  const entered=milestones.filter(k=>k!=='warehouse'||!job.end).map(key=>job[key]).filter(Boolean)
   if (entered.some((stamp, i) => i > 0 && stamp < entered[i - 1])) {
     return 'Проверьте порядок дат от загрузки до прибытия на склад'
   }

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import {CalendarDays,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus} from 'lucide-react'
 import type {Day,Job} from './model'
 import {addDays,intersects,summary,startOfWeek,recordedDates} from './domain'
@@ -26,11 +26,20 @@ function Timeline({job,day,open,vertical=false}:{job:Job;day:Day;open:(job:Job)=
       <MapPin size={13}/><b>{job.venue}</b><small>{range}</small>
     </span>
     <span className="bars">
-      {parts.map(({from,to,start,end,phase},i)=><span key={i}
-        className={'segment phase-'+phase} title={labels[phase]+' · '+timeOf(start)+'–'+timeOf(end)}
-        style={vertical?{top:percent(from),height:percent(to-from)}:{left:percent(from),width:percent(to-from)}}>
-        <span>{labels[phase]}</span>
-      </span>)}
+      {parts.map(({from,to,start,end,phase},i)=>{
+        const before=parts[i-1],after=parts[i+1]
+        const left=before?.to===from&&phase!=='duty'
+        const right=after?.from===to&&after?.phase!=='duty'
+        const style:CSSProperties={
+          ...vertical?{top:percent(from),height:percent(to-from)}:{left:percent(from),width:percent(to-from)},
+          ...left&&{'--prev':'var(--phase-'+before.phase+')'},
+          ...right&&{'--next':'var(--phase-'+after.phase+')'},
+        }
+        return <span key={i} className={'segment phase-'+phase+(left?' joined-before':'')+(right?' joined-after':'')}
+          title={labels[phase]+' · '+timeOf(start)+'–'+timeOf(end)} style={style}>
+          {phase!=='wait'&&<span>{labels[phase]}</span>}
+        </span>
+      })}
     </span>
   </button>
 }
@@ -56,9 +65,11 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
         {!j.confirmed&&end>0&&!duty&&<button className="btn" onClick={()=>{setError('');setDraft({...j,duty:j.duty??{start:j.start,end:j.end}})}}>{j.duty?'Изменить дежурство':'+ Дежурство'}</button>}</div>
         {duty&&<div className="duty-form">{(['start','end'] as const).map((field,i)=>{
           const at=(s:string)=>(Date.parse(s+'Z')-Date.parse(j.start+'Z'))/60000
-          return <label key={field}>{i?'До':'С'} {time(duty[field])}<input type="range" min={0} max={end} value={at(duty[field])}
+          const steps=Math.ceil(end/10)
+          return <label key={field}>{i?'До':'С'} {time(duty[field])}<input type="range" min={0} max={steps}
+            value={at(duty[field])===end?steps:Math.round(at(duty[field])/10)} aria-valuetext={time(duty[field])}
             onChange={e=>{
-              const val=Number(e.target.value)
+              const val=Math.min(end,Number(e.target.value)*10)
               if(i?val<=at(duty.start):val>=at(duty.end))return
               setError('');setDraft({...j,duty:{...duty,[field]:offset(j.start,val)}})
             }}/></label>

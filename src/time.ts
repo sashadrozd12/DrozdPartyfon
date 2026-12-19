@@ -1,5 +1,6 @@
 import type {Day,Stamp} from './model'
 import {addDays} from './domain.ts'
+export {shiftMinutes as offset} from './domain.ts'
 export const pad=(n:number)=>String(n).padStart(2,'0')
 const local = new Intl.DateTimeFormat('sv-SE',{
   timeZone:'Europe/Minsk',year:'numeric',month:'2-digit',day:'2-digit',
@@ -16,10 +17,6 @@ export const midnight=(d:Day)=>d+'T00:00'
 export const dayOf=(t:Stamp)=>t.slice(0,10)
 export const timeOf=(t:Stamp)=>t.slice(11,16)
 export const minute=(t:Stamp)=>Number(t.slice(11,13))*60+Number(t.slice(14,16))
-export function offset(t:Stamp,m:number){
-  const n=minute(t)+m, d=Math.floor(n/1440), min=n-d*1440
-  return addDays(dayOf(t),d)+'T'+pad(Math.floor(min/60))+':'+pad(min%60)
-}
 export const numberOf=(d:Day)=>Number(d.slice(8))
 export const weekDay=(d:Day)=>['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][dateOf(d).getDay()]
 export const monthName=(d:Day)=>['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'][Number(d.slice(5,7))-1]

@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import {
   Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, ChartNoAxesGantt,
-  Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, LayoutGrid,
+  Check, ChevronDown, ChevronRight, CircleCheck, LayoutGrid,
   Plus, Square, SquareCheck, Table2, Wallet, X,
 } from 'lucide-react'
-import { addDays, duration, intersects, nextPay, recordedDates, status, summary, stateNames } from './domain.ts'
+import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
+import DatePicker, { type DateRange, dateLabel } from './DatePicker.tsx'
 import { income, money } from './money.ts'
 import type { Job } from './model.ts'
 import './ledger.css'
@@ -39,16 +40,10 @@ function jobDates(job: Job) {
 }
 
 function rowFor(job: Job, today: string) {
-  const setup = job.participation === 'teardown' ? 0
-    : job.assembly.length
-      ? job.assembly.reduce((sum, span) => sum + duration(span.start, span.end), 0)
-      : job.load && job.ready ? duration(job.load, job.ready) : 0
-  const teardown = job.participation !== 'setup' && job.teardown
-    ? duration(job.teardown.start, job.teardown.end) : 0
   return {
     job, ...jobDates(job),
     state: status(job, today), hours: summary(job),
-    minutes: { setup, teardown },
+    minutes: workMinutes(job),
   }
 }
 
@@ -163,7 +158,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onEdit 
 export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
   const [view, setView] = useState<View>('table')
   const [reverse, setReverse] = useState(true)
-  const [until, setUntil] = useState('')
+  const [filter, setFilter] = useState<'unpaid' | 'all' | DateRange>('unpaid')
   const [periodOpen, setPeriodOpen] = useState(false)
   const [detail, setDetail] = useState<Category | null>(null)
   const [ids, setIds] = useState<string[]>([])
@@ -171,20 +166,21 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const payDay = nextPay(today)
-  const from = until && addDays(until, -13)
+  const dates = typeof filter === 'object' ? filter : undefined
+  const source = filter === 'unpaid' ? jobs.filter(j => !j.paidOn) : jobs
   // A payment may fall in this period even when the job itself is outside it.
-  const totals = income(jobs, from, until)
-  const categories: Category[] = ['received', 'expected']
+  const totals = income(source, dates?.from ?? '', dates?.to ?? '')
+  const categories: Category[] = filter === 'unpaid' ? ['expected'] : ['received', 'expected']
   if (totals.rows.some(r => r.kind === 'estimated')) categories.push('estimated')
   if (totals.unknown) categories.push('unknown')
-  const rows = jobs.filter(j => !until || intersects(j, from, until))
+  const rows = source.filter(j => !dates || intersects(j, dates.from, dates.to))
     .map(j => rowFor(j, today))
     .sort((a,b) => a.first.localeCompare(b.first) * (reverse ? -1 : 1))
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
-  function changePeriod(end: string) {
-    setUntil(end)
+  function changePeriod(value: typeof filter) {
+    setFilter(value)
     setDetail(null)
     setIds([])
     setPeriodOpen(false)
@@ -222,23 +218,13 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
           <CircleCheck size={17}/>Оплачено
         </button>
       </> : <>
-        <div className="lg-period">
-          {until && <button className="icon-btn" aria-label="Предыдущий период" onClick={() => changePeriod(addDays(until,-14))}><ChevronLeft size={17}/></button>}
-          <button className="btn" aria-expanded={periodOpen} onClick={() => setPeriodOpen(!periodOpen)}>
-            <CalendarDays size={16}/>{until ? range(from,until) : 'Все даты'}<ChevronDown size={14}/>
+        <div className="lg-period" role="group" aria-label="Показать работы">
+          <button aria-pressed={filter === 'unpaid'} onClick={() => changePeriod('unpaid')}>Неоплаченные</button>
+          <button aria-pressed={filter === 'all'} onClick={() => changePeriod('all')}>Все</button>
+          <button aria-pressed={!!dates} aria-expanded={periodOpen} aria-haspopup="dialog"
+            aria-label="Выбрать даты" title={dates ? dateLabel(dates) : 'Выбрать даты'} onClick={() => setPeriodOpen(true)}>
+            <CalendarDays size={16}/><span>{dates ? dateLabel(dates) : 'Даты'}</span>
           </button>
-          {until && <button className="icon-btn" aria-label="Следующий период" onClick={() => changePeriod(addDays(until,14))}><ChevronRight size={17}/></button>}
-          {periodOpen &&
-            <div className="lg-options">
-              <button onClick={() => changePeriod('')}>Все даты{!until && <Check size={15}/>}</button>
-              {[0,-14,-28].map(step => {
-                const end = addDays(payDay,step)
-                return <button key={end} onClick={() => changePeriod(end)}>
-                  {range(addDays(end,-13),end)} {end.slice(0,4)}{until === end && <Check size={15}/>}
-                </button>
-              })}
-            </div>
-          }
         </div>
         <button className="icon-btn" aria-label={reverse ? 'Сначала старые' : 'Сначала новые'}
           title={reverse ? 'Сначала старые' : 'Сначала новые'} onClick={() => setReverse(!reverse)}>
@@ -252,7 +238,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
       </div>
       {!selecting && <button className="btn primary" onClick={onAdd} aria-label="Добавить работу"><Plus size={17}/><span>Добавить работу</span></button>}
     </div>
-    {periodOpen && <button className="lg-dismiss" aria-label="Закрыть выбор периода" onClick={() => setPeriodOpen(false)}/>}
+    {periodOpen && <DatePicker today={today} value={dates} onChange={changePeriod} onClose={() => setPeriodOpen(false)}/>}
     <div className="lg-income" role="group" aria-label="Заработок за период">
       {categories.map(kind => {
         const present = totals.rows.some(row => row.kind === kind)
@@ -278,7 +264,8 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
           onEdit={() => openPayment([id], paidOn)}
           onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
       })}
-      {!rows.length && <div className="lg-empty">{until ? 'За этот период работ нет' : 'Работ пока нет'}</div>}
+      {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
+        : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Работ пока нет'}</div>}
     </div>}
     {payment && <div className="lg-overlay">
       <form className="lg-payment" role="dialog" aria-modal="true" aria-label="Дата оплаты"

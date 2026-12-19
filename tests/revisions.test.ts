@@ -68,6 +68,10 @@ test('amounts in kopecks, separate receipts, expectations and unknowns',()=>{
   assert.equal(jan.unknown,1)
   const feb=income(jobs,'2030-02-01',addDays('2030-02-01',10))
   assert.equal(feb.received,8051)
-  assert.equal(feb.expected,0)
-  assert.equal(feb.rows.length,1)
+  // The forecast for this late show extends into the following month.
+  assert.equal(feb.expected,10015)
+  assert.equal(feb.rows.length,4)
+  const afterUnload=income(jobs,'2030-02-02','2030-02-10')
+  assert.equal(afterUnload.expected,0)
+  assert.equal(afterUnload.rows.length,1)
 })

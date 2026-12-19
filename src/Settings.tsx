@@ -4,6 +4,12 @@ import colors from './palette.json'
 import mark from './mark.svg?raw'
 type Palette=typeof colors[number]
 const key='partyfon.theme'
+const phaseKey='partyfon.phasePalette'
+function applyPhases(value:string) {
+  document.documentElement.dataset.phases=value
+  try {localStorage.setItem(phaseKey,value)}catch{}
+}
+try {if(localStorage.getItem(phaseKey)==='warm')document.documentElement.dataset.phases='warm'}catch{}
 export function currentTheme(){
   let saved=null
   try {saved=localStorage.getItem(key)}catch{}
@@ -41,6 +47,7 @@ export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}
     }catch{setError('Браузер не разрешил полноэкранный режим.')}
   }
   const [theme,setTheme]=useState(currentTheme)
+  const [palette,setPalette]=useState(document.documentElement.dataset.phases??'color')
   const [step,setStep]=useState('')
   const [hidden,hide]=useState(false)
   const timer=useRef<number>(0)
@@ -57,6 +64,12 @@ export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}
         <h2>{step==='groups'?'Цвет темы':step||'Настройки'}</h2>
         <button className="icon-btn" onClick={close} aria-label="Закрыть"><X/></button></header>
       {!step?<><button className="pref-open" onClick={()=>setStep('groups')}><Swatch p={theme}/>Тема <span>{theme.group} · {theme.name}</span><ChevronRight/></button>
+        <div className="phase-options" role="group" aria-label="Цвета этапов">
+          {(['color','warm'] as const).map(value=><button key={value} data-phases={value}
+            aria-pressed={palette===value} onClick={()=>{applyPhases(value);setPalette(value)}}>
+            <i/>{value==='color'?'Цветные этапы':'Тёплые этапы'}
+          </button>)}
+        </div>
         <button className="pref-open" onClick={rotate}><RotateCw/>Повернуть на 90°</button>
         <button className="pref-open" onClick={toggleFull}>{full?<><Minimize/>Выйти из полноэкранного режима</>:<><Maximize/>На весь экран</>}</button>
         {error&&<p role="alert">{error}</p>}</>:

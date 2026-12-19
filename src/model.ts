@@ -8,10 +8,12 @@ export type Job = Record<Mark, Stamp> & {
   id: string
   venue: string
   address: string
+  description?: string
   mass: string
   power: string
   volume: string
   crew: string
+  ownerHandle?: string
   note: string
   earnings: string
   previousEarnings?: string

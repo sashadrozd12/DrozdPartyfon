@@ -1,16 +1,16 @@
-import {duration,reserve} from './domain.ts'
+import {duration,reserve,plannedTeardown,teardownReserve,returnBoundary} from './domain.ts'
 import type {Job,Span,Day} from './model.ts'
 import {midnight,offset} from './time.ts'
-export const labels={load:'Загрузка', setup:'Монтаж', buffer:'Запас', wait:'Ожидание',show:'Ивент', back:'До склада',duty:'Дежурство',tear:'Демонтаж'}
+export const labels={load:'Загрузка', setup:'Монтаж', buffer:'Запас', wait:'Ожидание',show:'Ивент',tear:'Демонтаж',back:'Дорога и выгрузка',duty:'Дежурство'}
 export type Phase=keyof typeof labels
 export type Block=Span & {phase:Phase}
 export const phases=(job:Job):Block[]=>{
   const blocks:Block[]=[]
   function add(phase:Phase,start:string,end:string){if(start&&end&&start<end)blocks.push({phase,start,end})}
-  const {load,setup,ready,start,end,warehouse,assembly,duty,teardown}=job
+  const {load,setup,ready,start,end,assembly,duty,teardown}=job
   if(!assembly.length){
     add('load',load,setup)
-    add('setup',setup,ready)
+    add('setup',setup||load,ready)
   }else{
     for(const span of assembly){
       if(span.start<setup && span.end>setup){
@@ -30,8 +30,14 @@ export const phases=(job:Job):Block[]=>{
   }
   add('wait',cursor,start)
   add('show',start,end)
-  if(teardown && job.participation!=='setup') add('tear',teardown.start,teardown.end)
-  else add('back',end,warehouse)
+  if(job.participation!=='setup'){
+    const span=teardown??plannedTeardown(job)
+    const split=returnBoundary(job,span)
+    add('tear',span.start,split)
+    add('back',split,span.end)
+    const extra=teardownReserve(job)
+    if(extra)add('buffer',span.end,offset(span.end,extra))
+  }
   if(duty)add('duty',duty.start,duty.end)
   return blocks.sort((a,b)=>a.start.localeCompare(b.start))
 }

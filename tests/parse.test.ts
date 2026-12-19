@@ -57,3 +57,57 @@ test('explicit venue, address and headcount override free text', () => {
   assert.equal(job.address, 'Лесная 2')
   assert.notEqual(job.id, parseJob().id)
 })
+
+const staff = ['Сотрудник', 'Telegram', 'Роль', 'Грейд', 'Функция', 'Задачи',
+  'Проверено', 'Бригадир', 'Водитель', 'Примечание']
+const order = [
+  'Описание', 'Адрес: см. документы. Площадка: под вопросом.',
+  'Время готовности 16.09.2033 17:20 уточнить.', 'Состояние', 'Бронь',
+  'Бригада/склад', '3', 'Начало загрузки на складе', 'Старт монтажа (бронь)',
+  '16.09.2033 13:00', 'Время готовности', '16.09.2033 18:30', 'Дата начала ивента',
+  'Дата окончания ивента', '17.09.2033 01:00', 'Прибытие на склад', '16.09.2033 23:59',
+  'Название площадки', 'Лаборатория / Studio', 'Адрес площадки', 'ул. Условная, 1, "Лаборатория"',
+  'Координаты площадки', 'Технический менеджер', 'ТЗ (ЦУ)', 'Служебное примечание',
+]
+
+test('keeps multiline description separate from structured fields, staff and personal notes', () => {
+  for (const sep of ['\r\n', '\t\t\n', ' ']) {
+    const job = parseJob(order.join(sep))
+    assert.equal(job.description, order.slice(1, 3).join(sep === ' ' ? ' ' : '\n'))
+    assert.equal(job.venue, 'Лаборатория / Studio')
+    assert.equal(job.address, 'ул. Условная, 1, "Лаборатория"')
+    assert.equal(job.load, '')
+    assert.equal(job.start, '')
+    assert.equal(job.ready, '2033-09-16T18:30')
+    assert.equal(job.end, '2033-09-17T01:00')
+    assert.equal(job.warehouse, '2033-09-16T23:59')
+    assert.equal(job.note, '')
+  }
+  assert.equal(parseJob('Адрес площадки\nКоординаты площадки\nТехнический менеджер').address, '')
+})
+
+test('staff rows outrank warehouse number, including unassigned and helper positions', () => {
+  const rows = [
+    staff,
+    ['Первый', 'aaa', 'DJ', '-'],
+    ['Второй', '', 'Художник по свету', '-'],
+    ['Третий', 'bbb', 'Звукорежиссер', '', 'звукотехник'],
+    ['Четвёртый', '@test_one', 'Техник', '1,5', 'монтаж', 'Дежурный'],
+    ['Пятый', 'https://t.me/TEST_TWO', 'Техник', '1.5', 'демонтаж'],
+    ['Шестой', 'test_three', 'Техник', '2', 'монтаж/демонтаж'],
+    ['техник', '', 'Техник', '', 'монтаж/демонтаж'],
+    ['Помощники', '', 'Хэлпер', '', 'Погрузочно-разгрузочные работы'],
+  ]
+  for (const sep of ['\n', '\t']) {
+    const raw = order.join('\n') + '\n' + rows.map(row => row.join(sep)).join('\r\n')
+    const job = parseJob(raw, '@test_two')
+    assert.equal(job.crew, '8')
+    assert.equal(job.participation, 'teardown')
+    assert.equal(job.duty, undefined)
+    assert.doesNotMatch(JSON.stringify(job), /test_one|test_two|Третий|Служебное/iu)
+    assert.equal(parseJob(raw, 'test_one').participation, 'setup')
+    assert.equal(parseJob(raw, 'test_three').participation, 'both')
+    assert.equal(parseJob(raw).participation, 'both')
+    assert.equal(parseJob(raw, 'test').participation, 'both')
+  }
+})
