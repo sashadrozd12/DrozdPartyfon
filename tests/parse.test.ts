@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseJob } from '../src/parse.ts'
+import { parseJob, parseStaff } from '../src/parse.ts'
 
 const example = `Описание\t\t
 Павильон Север время готвоности уточняется. 45 мин. 21:00 конец, 22:00 начало демонтажа.
@@ -100,14 +100,32 @@ test('staff rows outrank warehouse number, including unassigned and helper posit
   ]
   for (const sep of ['\n', '\t']) {
     const raw = order.join('\n') + '\n' + rows.map(row => row.join(sep)).join('\r\n')
-    const job = parseJob(raw, '@test_two')
+    const job = parseJob(raw)
     assert.equal(job.crew, '8')
-    assert.equal(job.participation, 'teardown')
+    assert.equal(job.participation, 'both')
     assert.equal(job.duty, undefined)
     assert.doesNotMatch(JSON.stringify(job), /test_one|test_two|Третий|Служебное/iu)
-    assert.equal(parseJob(raw, 'test_one').participation, 'setup')
-    assert.equal(parseJob(raw, 'test_three').participation, 'both')
-    assert.equal(parseJob(raw).participation, 'both')
-    assert.equal(parseJob(raw, 'test').participation, 'both')
+    const body = rows.slice(1).map(row => row.join(sep)).join('\r\n')
+    for (const text of [body, staff.join(sep) + '\r\n' + body, 'Техник\n' + raw]) {
+      assert.deepEqual(parseStaff(text), {crew:'8'})
+    }
   }
+})
+
+test('new jobs default to both stages regardless of the staff tasks', () => {
+  assert.equal(parseJob().participation, 'both')
+  for (const task of ['монтаж', 'демонтаж', 'монтаж/демонтаж', 'Дежурный', '']) {
+    const table = staff.join('\t') + '\r\nПервый\t@sample\tТехник\t1.5\t' + task
+    assert.deepEqual(parseStaff(table), {crew:'1'})
+    assert.equal(parseJob(table).participation, 'both')
+    assert.equal(parseJob(table).duty, undefined)
+  }
+})
+
+test('blank or unrecognized staff tables do not supply a crew count', () => {
+  for (const raw of ['', 'Неизвестный формат', staff.join('\r\n'), 'DJ\n' + staff.join('\t')]) {
+    assert.deepEqual(parseStaff(raw), {crew:''})
+  }
+  assert.deepEqual(parseStaff('Первый\rХудожник\u00a0по\u202fсвету'), {crew:'1'})
+  assert.equal(parseJob('Описание\nТехник\nСостояние\nБронь').crew, '')
 })

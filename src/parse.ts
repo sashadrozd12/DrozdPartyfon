@@ -11,34 +11,27 @@ export function uuid() {
 
 const staffHeader = /(?:^|\s)Сотрудник\s+Telegram\s+Роль\s+Грейд\s+Функция\s+Задачи\s+Проверено\s+Бригадир\s+Водитель\s+Примечание(?=\s|$)/iu
 const role = /^(?:Техник|Хелпер|Хэлпер|Видеоинженер|Звукорежисс[её]р|Художник по свету|DJ|Диджей|Водитель)$/iu
-const handle = (input: string) => input.trim().toLowerCase().replace(/^(?:https?:\/\/)?t\.me\/|^@/u, '').replace(/\/$/u, '')
 
 // The CRM copies the table either as rows with tabs or as a column of cells
-// without empty fields. A role identifies a row even if it has no handle.
-function staff(table: string, ownerHandle: string) {
-  const cells = table.split(/[\n\t]/u).map(cell => cell.trim()).filter(Boolean)
-  const owner = handle(ownerHandle)
+// without empty fields. Only the headcount belongs to the job.
+export function parseStaff(raw: string) {
+  const table = raw.split(staffHeader, 2)[1] ?? raw
+  const cells = table.split(/[\r\n\t]/u).map(cell => cell.trim().replace(/\s+/gu, ' ')).filter(Boolean)
   let count = 0
-  let participation: Job['participation'] = 'both'
   cells.forEach((cell, index) => {
     if (!role.test(cell)) return
     // An unassigned position can have its role repeated in the name column.
     if (cell.toLowerCase() === cells[index + 1]?.toLowerCase()) return
     count++
-    if (!owner || index === 0 || handle(cells[index - 1]) !== owner) return
-    const grade = cells[index + 1] ?? ''
-    const task = /^(-|\d+(?:[.,]\d+)?)$/u.test(grade) ? cells[index + 2] : grade
-    if (/^монтаж$/iu.test(task)) participation = 'setup'
-    if (/^демонтаж$/iu.test(task)) participation = 'teardown'
   })
-  return { crew: count ? String(count) : '', participation }
+  return { crew: count ? String(count) : '' }
 }
 
 /** Match only values immediately following their own label. A blank date
  * must not take the next field's value, even in a flattened clipboard row. */
-export function parseJob(raw = '', ownerHandle = ''): Job {
+export function parseJob(raw = ''): Job {
   const [form, table = ''] = raw.replace(/\r\n?/g, '\n').replace(/[\u00a0\u202f]/g, ' ').split(staffHeader, 2)
-  const people = staff(table, ownerHandle)
+  const people = parseStaff(table)
   const order = form.replace(/[\t ]+/g, ' ').replace(/ *\n */g, '\n')
     .split(/(?:^|\s)(?:ТЗ \(ЦУ\)|Вложения)(?=\s|:|$)/iu, 1)[0]
   const heading = /(?:^|\s)Описание(?=\s|:|$)\s*:?/iu.exec(order)
@@ -85,6 +78,6 @@ export function parseJob(raw = '', ownerHandle = ''): Job {
     mass: amount(/Масса *,? *кг/),
     power: amount(/Мощность *,? *Вт/),
     volume: amount(/Объ[её]м *,? *(?:м\.? *куб\.?|м³|м3)/),
-    note: '', earnings: '', participation: people.participation, assembly: [], confirmed: false,
+    note: '', earnings: '', participation: 'both', assembly: [], confirmed: false,
   }
 }

@@ -45,6 +45,19 @@ test('save the six original values even when some dates have not been entered', 
   assert.equal((await read(first.id)).originalPlan?.warehouse, '')
 })
 
+test('project value is optional, independent of income and preserved when closing a job', async () => {
+  const first = withHistory({ ...fixture('value'), projectValue: '5', earnings: '120,50' })
+  await save([first])
+  const draft = await read(first.id)
+  assert.equal(draft.projectValue, '5')
+  assert.equal(draft.earnings, '120,50')
+  const closed = withHistory({ ...draft, confirmed:true, assembly:[{ start:draft.load, end:draft.ready }] }, draft)
+  await save([closed])
+  await save([withHistory({...closed,earnings:'130'},closed)])
+  assert.equal((await read(first.id)).projectValue,'5')
+  assert.equal((await read(locked.id)).projectValue, undefined)
+})
+
 test('correct earnings on locked and paid work without changing any other locked field', async () => {
   const updated = withHistory({ ...locked, earnings: '100' }, locked)
   assert.equal(updated.previousEarnings, '76')

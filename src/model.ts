@@ -13,7 +13,7 @@ export type Job = Record<Mark, Stamp> & {
   power: string
   volume: string
   crew: string
-  ownerHandle?: string
+  projectValue?: string
   note: string
   earnings: string
   previousEarnings?: string

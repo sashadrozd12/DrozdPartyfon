@@ -22,11 +22,23 @@ test('actual assembly takes precedence over reserve and preserves breaks',()=>{
   assert.deepEqual(phases(j).filter(p=>p.phase==='wait').map(p=>[p.start.slice(11),p.end.slice(11)]),[['03:15','11:00'],['12:15','18:00']])
   assert.equal(summary(j).setup,'20 ч 30 мин')
 })
+test('reserves keep their source color even when clipped at midnight',()=>{
+  const j={...work,ready:'2032-12-31T23:00',start:'2033-01-01T10:00',end:'2033-01-01T14:00',warehouse:''}
+  const reserves=(day:string)=>daily(j,day).filter(p=>p.phase==='buffer').map(p=>p.reserveFor)
+  assert.deepEqual(reserves('2032-12-31'),['setup'])
+  assert.deepEqual(reserves('2033-01-01'),['setup','back'])
+  assert.deepEqual(reserves('2033-01-02'),['back'])
+})
 test('waiting begins at the actual finish even if the team finished early',()=>{
   const end='2033-01-01T00:45'
   const j={...work,assembly:[{start:work.load,end}]}
   assert.deepEqual(phases(j).filter(p=>p.phase==='wait'),[{phase:'wait',start:end,end:work.start}])
   assert.equal(summary(j).setup,'16 ч 45 мин')
+})
+test('moving only the end of an extra interval does not draw a fictitious shift',()=>{
+  const first={start:work.load,end:work.ready}
+  assert.deepEqual(phases({...work,assembly:[first,{start:'',end:work.start}]}),
+    phases({...work,assembly:[first]}))
 })
 test('warehouse arrival and later unloading are separate boundaries',()=>{
   const j={...work,teardown:{start:work.end,end:'2033-01-02T00:45'}}

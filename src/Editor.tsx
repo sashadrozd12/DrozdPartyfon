@@ -1,15 +1,16 @@
-import { useState, type PointerEvent } from 'react'
+import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, ClipboardPaste, NotebookPen, Plus, Trash2 } from 'lucide-react'
 import { milestones, type Job, type Mark, type Span } from './model.ts'
 import { summary, validate, duration, stateNames, status, findDuplicate, plannedAssembly, plannedTeardown, finalize } from './domain.ts'
 import { minskToday } from './time.ts'
-import { parseJob } from './parse.ts'
-import { phases } from './timeline.ts'
+import { parseJob, parseStaff } from './parse.ts'
+import { phases, type Block } from './timeline.ts'
+import { TimeLabel, TimeTrack, type TrackPoint } from './TimeTrack.tsx'
 import './editor.css'
 
 const mainMarks = ['load', 'ready', 'start', 'end', 'unload'] as const
 type MainMark = typeof mainMarks[number]
-type TrackMark = MainMark | 'setup'
+type TrackMark = MainMark | Mark
 const labels: Record<Mark | MainMark, string> = {
   load: 'Загрузка на складе', setup: 'Старт монтажа', ready: 'Готовность',
   start: 'Начало ивента', end: 'Конец ивента', warehouse: 'Прибытие на склад', unload: 'Конец выгрузки',
@@ -22,109 +23,72 @@ const day = (value: string) => value.slice(0, 10).split('-').reverse().join('.')
 
 type Props = { job?: Job; jobs: Job[]; onSave: (job: Job) => Promise<void>; onClose: () => void }
 
-type Drag = { index: number; pointer: number; coord: number; angle: number; length: number; times: number[]; first: number; last: number }
-
-function trackPosition(event: PointerEvent<HTMLButtonElement>, angle: number) {
-  switch (angle) {
-    case 90: return event.clientY
-    case 180: return -event.clientX
-    case 270: return -event.clientY
-    default: return event.clientX
-  }
-}
-
-function Schedule({ data, unload, change }: {
-  data: Job; unload: string; change: (key: TrackMark, value: string) => void
+function Schedule({ data, blocks, unload, change }: {
+  data: Job; blocks: Block[]; unload: string; change: (key: TrackMark, value: string) => void
 }) {
-  const [drag, setDrag] = useState<Drag>()
   const values = { ...data, unload }
-  const marks = mainMarks.map((key): TrackMark => key === 'load' && !data.load ? 'setup' : key)
-    .filter(key => values[key])
-  const minute = (stamp: string) => Date.parse(stamp + 'Z') / 60000
-  const times = marks.map(key => minute(values[key]))
-  if (times.length < 2 || times.some((t, i) => !Number.isFinite(t) || (i > 0 && times[i - 1] > t))) return null
-  const base = drag?.times ?? times
-  const blocks = phases(data)
-  const first = drag?.first ?? Math.min(times[0], ...blocks.map(s => minute(s.start)))
-  const last = drag?.last ?? Math.max(times.at(-1)!, ...blocks.map(s => minute(s.end)))
-  const length = last - first
-  if (length <= 0) return null
-  // Leave room outside the first/last marks. Freeze the scale during a drag.
-  const width = length / .88
-  const position = (min: number) => Math.max(0, Math.min(100, 6 + (min - first) * 100 / width))
-  const points = times.map(position)
-  const ticks = marks.map((_, i) => (i + .5) * 100 / marks.length)
-  // Keep the imported minute precision until a handle actually moves.
-  function shift(i: number, minutes: number) {
-    const min = base[i - 1] ?? -Infinity
-    const max = base[i + 1] ?? Infinity
-    const next = Math.max(min, Math.min(max, base[i] + Math.round(minutes / 10) * 10))
-    if (times[i] !== next) change(marks[i], new Date(next * 60000).toISOString().slice(0,16))
-  }
-  function down(event: PointerEvent<HTMLButtonElement>, index: number) {
-    if (drag || event.button !== 0) return
-    const angle = Number(document.documentElement.dataset.angle || 0)
-    const rect = event.currentTarget.parentElement!.getBoundingClientRect()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({ index, pointer:event.pointerId, coord:trackPosition(event, angle),
-      angle, length:angle % 180 ? rect.height : rect.width, times, first, last })
-  }
-  function move(event: PointerEvent<HTMLButtonElement>) {
-    if (!drag || drag.pointer !== event.pointerId) return
-    const delta = (trackPosition(event, drag.angle) - drag.coord) / drag.length
-    shift(drag.index, delta * width)
-  }
-  return <div className="ed-strip">
-    <div className="ed-axis" style={{ left:points[0]+'%', right:(100-points.at(-1)!)+'%' }}/>
-    {blocks.map(({phase,start,end},i) => {
-      const left = position(minute(start))
-      const right = position(minute(end))
-      return right > left && <i key={i} className={'phase-'+phase}
-        style={{left:left+'%', width:(right-left)+'%'}}/>
-    })}
-    <svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none">
-      {points.map((point,i) => <line key={marks[i]} x1={point} y1="0" x2={ticks[i]} y2="10"/>)}
-    </svg>
-    {marks.map((mark,i) => <button key={mark} type="button" disabled={data.confirmed} className={drag?.index === i ? 'moving' : ''}
-      style={{left:points[i]+'%'}} title={labels[mark]} aria-label={'Передвинуть · ' + labels[mark]}
-      onKeyDown={e => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-          e.preventDefault()
-          shift(i, e.key === 'ArrowLeft' ? -10 : 10)
-        }
-      }}
-      onPointerDown={e => down(e,i)} onPointerMove={move}
-      onLostPointerCapture={e => { if (drag?.pointer === e.pointerId) setDrag(undefined) }}>
-      {drag?.index === i && <span style={{ left: points[i] < 30 ? 0 : 'auto', right: points[i] > 70 ? 0 : 'auto' }}>
-        {labels[mark]} · {day(values[mark]).slice(0,5)} {values[mark].slice(11)}
-      </span>}
-    </button>)}
-    <div className="ed-ticks">
-      {marks.map((mark,i) => <time key={mark} dateTime={values[mark]} title={labels[mark]}
-        className={drag?.index === i ? 'moving' : ''}>
-        <b>{values[mark].slice(11)}</b> {day(values[mark]).slice(0,5)}
-      </time>)}
-    </div>
-  </div>
+  const fallback = !data.load && !!data.setup
+  const points: TrackPoint[] = mainMarks
+    .filter(mark => mark !== 'unload' || data.participation !== 'setup')
+    .map(mark => {
+      const id = mark === 'load' && fallback ? 'setup' : mark
+      return {
+        id, label: labels[id], value: values[id],
+        min: id === 'ready' ? data.setup : id === 'unload' ? data.teardown?.start : undefined,
+        max: id === 'load' ? data.setup : undefined,
+        hint: id === 'unload' && !data.teardown && unload ? 'Прогноз' : undefined,
+      }
+    })
+  const secondary: Mark[] = [fallback ? 'load' : 'setup', 'warehouse']
+  return <>
+    <TimeTrack points={points} blocks={blocks} locked={data.confirmed}
+      onChange={(id,value) => change(id as TrackMark,value)}/>
+    <details className="ed-secondary">
+      <summary>{labels[secondary[0]]} и прибытие на склад <ChevronDown size={16}/></summary>
+      <div className="ed-location">
+        {secondary.map(id => <TimeLabel key={id} point={{id,label:labels[id],value:data[id]}}
+          locked={data.confirmed} onChange={value => change(id,value)}/>)}
+      </div>
+    </details>
+  </>
 }
 
-function Interval({ title, span, change, remove, estimate }: {
-  title: string; span: Span; change: (value: Span) => void; remove?: () => void; estimate?: string
+type IntervalKind = 'setup' | 'extra' | 'teardown' | 'duty'
+const titles = { setup:'Монтаж', extra:'Домонтаж', teardown:'Демонтаж', duty:'Дежурство' }
+function Interval({ data, kind, span, change, remove, estimate, blocks }: {
+  data: Job; kind: IntervalKind; span: Span; change: (value: Span) => void
+  remove?: () => void; estimate?: string; blocks: Block[]
 }) {
-  const mins = span.start && span.end ? duration(span.start, span.end) : 0
+  const title = titles[kind]
+  const mins = duration(span.start, span.end)
   const parts = [mins >= 60 && Math.floor(mins / 60) + ' ч', mins % 60 > 0 && mins % 60 + ' мин']
-  return <div className="ed-interval">
-    <strong>{title}{mins > 0 && <small>{estimate && estimate+' · '}{parts.filter(Boolean).join(' ')}</small>}</strong>
-    <label>Начало<input type="datetime-local" aria-label={title + ', начало'} value={span.start}
-      onChange={e => change({ ...span, start: e.target.value })} /></label>
-    <label>{title === 'Демонтаж' ? 'Конец выгрузки' : 'Окончание'}
-      <input type="datetime-local" aria-label={title + ', окончание'} value={span.end}
-        onChange={e => change({ ...span, end: e.target.value })} /></label>
-    {remove && <button className="icon-btn" type="button" aria-label={'Убрать ' + title} onClick={remove}><Trash2 size={16}/></button>}
+  const range = kind === 'duty' ? {start:data.start, end:data.end}
+    : kind === 'teardown' ? plannedTeardown(data)
+    : kind === 'extra' && data.ready && data.ready < data.start ? {start:data.ready, end:data.start}
+    : plannedAssembly(data)
+  const points = (['start','end'] as const).map(id => ({
+    id, value:span[id], label:title + (id === 'start' ? ', начало' : ', окончание'),
+    short:id === 'start' ? 'Начало' : kind === 'teardown' ? 'Конец выгрузки' : 'Окончание',
+    min:kind === 'duty' ? data.start : undefined, max:kind === 'duty' ? data.end : undefined,
+  }))
+  const colors = blocks.filter(b => {
+    if (kind === 'duty') return b.phase === 'duty'
+    if (kind === 'teardown') return b.phase === 'tear' || b.phase === 'back' || b.reserveFor === 'back'
+    if (b.phase === 'buffer') return kind === 'setup' && b.reserveFor === 'setup'
+    return (b.phase === 'setup' || b.phase === 'load') && b.start >= span.start && b.end <= span.end
+  })
+  return <div className="ed-interval" data-kind={kind}>
+    <div className="ed-row">
+      <strong>{title}</strong>
+      {mins > 0 && <small>{estimate && estimate+' · '}{parts.filter(Boolean).join(' ')}</small>}
+      {remove && <button className="icon-btn" type="button" aria-label={'Убрать ' + title} onClick={remove}><Trash2 size={16}/></button>}
+    </div>
+    <TimeTrack compact points={points} range={range} blocks={colors} locked={data.confirmed}
+      onChange={(id,value) => change({...span, [id]:value})}/>
   </div>
 }
 
-function Import({ open, onClose, ownerHandle }: { open: (job: Job) => void; onClose: () => void; ownerHandle?: string }) {
+function Import({ open, onClose }: { open: (job: Job) => void; onClose: () => void }) {
   const [text, setText] = useState('')
   return <section className="ed">
     <header className="ed-header">
@@ -139,15 +103,38 @@ function Import({ open, onClose, ownerHandle }: { open: (job: Job) => void; onCl
           onChange={e => setText(e.target.value)}
           onPaste={e => {
             const value = e.clipboardData.getData('text/plain')
-            if (value.trim()) { e.preventDefault(); open(parseJob(value, ownerHandle)) }
+            if (value.trim()) { e.preventDefault(); open(parseJob(value)) }
           }} />
         <div className="ed-import-actions">
           <button className="btn" onClick={() => open(parseJob())}><NotebookPen size={17}/>Ввести вручную</button>
-          <button className="btn primary" disabled={!text.trim()} onClick={() => open(parseJob(text, ownerHandle))}>Проверить <ArrowRight size={17}/></button>
+          <button className="btn primary" disabled={!text.trim()} onClick={() => open(parseJob(text))}>Проверить <ArrowRight size={17}/></button>
         </div>
       </div>
     </div>
   </section>
+}
+
+function StaffImport({ apply }: { apply: (crew: string) => void }) {
+  const [message,setMessage] = useState('')
+  function read(text: string) {
+    const { crew } = parseStaff(text)
+    if (!crew) {
+      setMessage('Сотрудники не распознаны. Скопируйте строки вместе с ролями.')
+      return
+    }
+    apply(crew)
+    setMessage('Распознано сотрудников · ' + crew)
+  }
+  return <details className="ed-staff">
+    <summary><ClipboardPaste size={16}/>Вставить персонал<ChevronDown size={16}/></summary>
+    <textarea rows={2} aria-label="Таблица сотрудников" placeholder="Вставьте список из CRM с ролями сотрудников"
+      onPaste={event => {
+        const table = event.clipboardData.getData('text/plain')
+        if (table) { event.preventDefault(); read(table) }
+      }}
+      value="" onChange={event => read(event.target.value)}/>
+    <small role="status">{message}</small>
+  </details>
 }
 
 export default function Editor({ job, jobs, onSave, onClose }: Props) {
@@ -156,10 +143,11 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
   const [error, setError] = useState('')
   const [duplicate, setDuplicate] = useState<{ match: Job; confirm: boolean }>()
   const [adding, setAdding] = useState(false)
-  if (!draft) return <Import open={setDraft} onClose={onClose} ownerHandle={jobs.find(j=>j.ownerHandle)?.ownerHandle}/>
+  if (!draft) return <Import open={setDraft} onClose={onClose}/>
   const data = draft
   const locked = data.confirmed
   const totals = summary(data)
+  const blocks = phases(data)
   const hasSetup = data.participation !== 'teardown'
   const hasTeardown = data.participation !== 'setup'
   // Derived spans are for display. Only a personal edit or confirmation
@@ -242,27 +230,17 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
             <label>Адрес<input readOnly={locked} value={data.address} onChange={e => patch({address:e.target.value})} placeholder="Улица, дом"/></label>
           </div>
           <h3>Расписание</h3>
-          <Schedule data={data} unload={unload} change={changeMark}/>
-          <div className="ed-time">
-            {mainMarks.map(mark => (mark !== 'unload' || hasTeardown) && <label key={mark}>
-              <span>{labels[mark]}{mark === 'unload' && !data.teardown && unload && <em>Прогноз</em>}</span>
-              <input disabled={locked} aria-label={labels[mark]} type="datetime-local"
-                value={mark === 'unload' ? unload : data[mark]} onChange={e => changeMark(mark, e.target.value)}/>
-            </label>)}
-          </div>
-          <details className="ed-secondary">
-            <summary>Старт монтажа и прибытие на склад <ChevronDown size={16}/></summary>
-            <div className="ed-location">
-              {(['setup','warehouse'] as const).map(mark => <label key={mark}>{labels[mark]}
-                <input disabled={locked} type="datetime-local" value={data[mark]} onChange={e => mark === 'setup'
-                  ? changeMark(mark, e.target.value) : patch({warehouse:e.target.value})}/>
-              </label>)}
-            </div>
-          </details>
+          <Schedule data={data} blocks={blocks} unload={unload} change={changeMark}/>
+        </fieldset>
+        <section className="ed-panel ed-info">
           <label className="ed-description">Описание
             <textarea readOnly={locked} aria-label="Описание" value={data.description ?? ''} rows={4} onChange={e => patch({description:e.target.value})}/>
           </label>
-        </fieldset>
+          <details>
+            <summary><NotebookPen size={16}/> Заметка <ChevronDown size={16}/></summary>
+            <textarea readOnly={locked} aria-label="Заметка" rows={3} value={data.note} onChange={e => patch({note:e.target.value})}/>
+          </details>
+        </section>
         <section className="ed-panel ed-vol">
           <h3>Объём работы</h3>
           <div className="ed-figures">
@@ -270,13 +248,13 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
               <input disabled={locked} inputMode={key === 'crew' ? 'numeric' : 'decimal'} placeholder="—" value={data[key]}
                 onChange={e => patch({ [key]: e.target.value })}/></label>)}
           </div>
-          <label>Заработок, BYN<input inputMode="decimal" placeholder="—" value={data.earnings} onChange={e => patch({earnings:e.target.value})}/></label>
+          {!locked && <StaffImport apply={crew => patch({crew})}/>}
+          <div className="ed-figures">
+            <label>Ценность проекта<input readOnly={locked} placeholder="—" value={data.projectValue ?? ''} onChange={e => patch({projectValue:e.target.value})}/></label>
+            <label>Заработок, BYN<input inputMode="decimal" placeholder="—" value={data.earnings} onChange={e => patch({earnings:e.target.value})}/></label>
+          </div>
           {data.previousEarnings !== undefined && <small className="ed-previous">Прежняя сумма · {data.previousEarnings ? data.previousEarnings + ' BYN' : 'не указана'}</small>}
           {data.paymentChange && <small>{data.paymentChange === 'cancelled' ? 'Оплата отменена' : 'Дата оплаты изменена'}</small>}
-          <details>
-            <summary><NotebookPen size={16}/> Заметка <ChevronDown size={16}/></summary>
-            <textarea readOnly={locked} aria-label="Заметка" rows={3} value={data.note} onChange={e => patch({note:e.target.value})}/>
-          </details>
         </section>
         <fieldset className="ed-panel ed-facts" disabled={locked}>
           <div className="ed-row">
@@ -297,15 +275,15 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
             {data.duty && <span>Дежурство <b>{totals.duty}</b></span>}
           </div>
           {hasSetup && assembly.map((span,i) =>
-            <Interval key={i} title={i ? 'Домонтаж' : 'Монтаж'} span={span}
+            <Interval key={i} data={data} blocks={blocks} kind={i ? 'extra' : 'setup'} span={span}
               estimate={data.assembly.length ? undefined : 'План'}
               change={value => patch({ assembly:assembly.map((prev,k) => i === k ? value : prev) })}
               remove={locked || (!hasTeardown && assembly.length === 1) ? undefined : () => removeSetup(i)}/>)}
           {hasTeardown &&
-            <Interval title="Демонтаж" span={teardown} change={value => patch({teardown:value})}
+            <Interval data={data} blocks={blocks} kind="teardown" span={teardown} change={value => patch({teardown:value})}
               estimate={data.teardown ? undefined : 'Прогноз'}
               remove={locked || !hasSetup ? undefined : () => patch({participation:'setup',teardown:undefined})}/>}
-          {data.duty && <Interval title="Дежурство" span={data.duty} change={value => patch({duty:value})}
+          {data.duty && <Interval data={data} blocks={blocks} kind="duty" span={data.duty} change={value => patch({duty:value})}
             remove={locked ? undefined : () => patch({duty:undefined})}/>}
         </fieldset>
       </fieldset>

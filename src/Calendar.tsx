@@ -1,9 +1,10 @@
-import {useEffect,useRef,useState,type CSSProperties} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {CalendarDays,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus} from 'lucide-react'
 import type {Day,Job} from './model'
 import {addDays,intersects,summary,startOfWeek,recordedDates} from './domain'
 import {dateOf,dayOf,days,midnight,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
 import {daily,labels,phases,type Phase} from './timeline'
+import {PhaseBar} from './PhaseBar'
 import './calendar.css'
 
 type View='week'|'day'|'month'|'columns'
@@ -26,20 +27,7 @@ function Timeline({job,day,open,vertical=false}:{job:Job;day:Day;open:(job:Job)=
       <MapPin size={13}/><b>{job.venue}</b><small>{range}</small>
     </span>
     <span className="bars">
-      {parts.map(({from,to,start,end,phase},i)=>{
-        const before=parts[i-1],after=parts[i+1]
-        const left=before?.to===from&&phase!=='duty'
-        const right=after?.from===to&&after?.phase!=='duty'
-        const style:CSSProperties={
-          ...vertical?{top:percent(from),height:percent(to-from)}:{left:percent(from),width:percent(to-from)},
-          ...left&&{'--prev':'var(--phase-'+before.phase+')'},
-          ...right&&{'--next':'var(--phase-'+after.phase+')'},
-        }
-        return <span key={i} className={'segment phase-'+phase+(left?' joined-before':'')+(right?' joined-after':'')}
-          title={labels[phase]+' · '+timeOf(start)+'–'+timeOf(end)} style={style}>
-          {phase!=='wait'&&<span>{labels[phase]}</span>}
-        </span>
-      })}
+      <PhaseBar parts={parts} max={1440} vertical={vertical} confirmed={job.confirmed} captions/>
     </span>
   </button>
 }
@@ -74,10 +62,19 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
               setError('');setDraft({...j,duty:{...duty,[field]:offset(j.start,val)}})
             }}/></label>
         })}<button className="btn" onClick={()=>setDraft(undefined)}>Отмена</button><button className="btn primary" disabled={saving} onClick={save}>Готово</button>{error&&<span role="alert">{error}</span>}</div>}
-        <div className="phase-list">{phases(j).map(({phase,start,end},i)=><div key={i}><i className={'phase-'+phase}/>{labels[phase]}<strong>{time(start)} – {time(end)}</strong></div>)}</div>
+        <div className={'phase-list'+(j.confirmed?' is-final':'')}>{phases(j).map(({phase,start,end,reserveFor},i)=><div key={i}><i className={'phase-'+phase} data-reserve-for={reserveFor}/>{labels[phase]}<strong>{time(start)} – {time(end)}</strong></div>)}</div>
         <div className="day-total">Монтаж · {summary(j).setup}　 Демонтаж · {summary(j).teardown}　 Дежурство · {summary(j).duty}</div>
       </article>
     })}</div>
+}
+function MiniJob({job,day}:{job:Job;day:Day}){
+  const parts=daily(job,day)
+  const first=parts[0]?.from??0
+  const last=Math.max(first,...parts.map(p=>p.to))
+  const scaled=parts.map(p=>({...p,from:p.from-first,to:p.to-first}))
+  return <div className="mini-job"><span>{job.venue}</span>
+    <div><PhaseBar parts={scaled} max={last-first} confirmed={job.confirmed}/></div>
+  </div>
 }
 function Month({anchor,today,jobs,openDay}:{anchor:string;today:Day;jobs:Job[];openDay:(day:Day)=>void}){
   const first=monthStart(anchor)
@@ -87,9 +84,7 @@ function Month({anchor,today,jobs,openDay}:{anchor:string;today:Day;jobs:Job[];o
   return <div className="month-grid">{cells.slice(0,7).map(d=><strong key={d}>{weekDay(d)}</strong>)}
     {cells.map(d=><button key={d} className={(d===today?'is-today ':'')+(monthStart(d)!==first?'outside':'')} onClick={()=>openDay(d)}>
       <b>{numberOf(d)}</b>
-      {inDay(jobs,d).map(j=><div key={j.id} className="mini-job"><span>{j.venue}</span>
-        <div>{daily(j,d).map((p,i)=><i key={i} className={'phase-'+p.phase} style={{flex:p.to-p.from}}/>)}</div>
-      </div>)}
+      {inDay(jobs,d).map(j=><MiniJob key={j.id} job={j} day={d}/>)}
     </button>)}</div>
 }
 export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Props&{initialDay?:Day}){
