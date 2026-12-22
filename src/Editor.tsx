@@ -3,9 +3,9 @@ import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, ClipboardPaste, 
 import { joinsSetup, joinsTeardown, milestones, type Job, type Mark, type Span } from './model.ts'
 import { summary, showEvent, validate, duration, stateNames, status, findDuplicate, plannedAssembly, plannedTeardown, finalize } from './domain.ts'
 import { minskToday } from './time.ts'
-import { parseJob } from './parse.ts'
-import { StaffList, StaffStep } from './Staff.tsx'
-import { History, JobDetails } from './JobDetails.tsx'
+import { parseJob, supplementJob } from './parse.ts'
+import { StaffList } from './Staff.tsx'
+import { History, JobDetails, fieldNames, fieldValue } from './JobDetails.tsx'
 import { Payment } from './Payment.tsx'
 import { phases, type Block } from './timeline.ts'
 import { TimeLabel, TimeTrack, type TrackPoint } from './TimeTrack.tsx'
@@ -100,22 +100,50 @@ function Import({ open, onClose }: { open: (job: Job) => void; onClose: () => vo
   return <section className="ed">
     <header className="ed-header">
       <button className="icon-btn" onClick={onClose} aria-label="Назад"><ArrowLeft size={20}/></button>
-      <h2>Добавление работы · 1 из 2</h2>
+      <h2>Добавление работы</h2>
     </header>
     <div className="ed-scroll">
       <div className="ed-import">
         <div className="ed-lead"><ClipboardPaste size={24}/><h3>Вставьте заявку</h3></div>
-        <p>Скопируйте текст целиком. Перед сохранением можно проверить и исправить данные.</p>
-        <textarea value={text} aria-label="Текст заявки" placeholder="Описание, площадка, даты и время…"
-          onChange={e => setText(e.target.value)}
-          onPaste={e => {
-            const value = e.clipboardData.getData('text/plain')
-            if (value.trim()) { e.preventDefault(); open(parseJob(value)) }
-          }} />
+        <p>Вставьте заявку вместе со списком сотрудников. Перед сохранением можно проверить и исправить данные.</p>
+        <textarea value={text} aria-label="Текст заявки" placeholder="Описание, площадка, даты, время и сотрудники…"
+          onChange={e => setText(e.target.value)}/>
         <div className="ed-import-actions">
           <button className="btn" onClick={() => open(parseJob())}><NotebookPen size={17}/>Ввести вручную</button>
           <button className="btn primary" disabled={!text.trim()} onClick={() => open(parseJob(text))}>Проверить <ArrowRight size={17}/></button>
         </div>
+      </div>
+    </div>
+  </section>
+}
+
+function Supplement({job,onApply,onClose}:{job:Job;onApply:(changes:Partial<Job>)=>void;onClose:()=>void}){
+  const [text,setText]=useState('')
+  const [changes,setChanges]=useState<Partial<Job>>()
+  const entries=Object.entries(changes??{})
+  return <section className="ed">
+    <header className="ed-header">
+      <button className="icon-btn" type="button" aria-label="Назад к работе" onClick={onClose}><ArrowLeft/></button>
+      <h2>Дополнить · {job.venue}</h2>
+    </header>
+    <div className="ed-scroll">
+      <div className="ed-import">
+        <p>Вставьте обновлённую заявку, её часть или сотрудников. Пустые и отсутствующие поля сохранят прежние значения.</p>
+        <textarea aria-label="Дополнение к работе" value={text} placeholder="Заявка или новые сведения…"
+          onChange={e=>{setText(e.target.value);setChanges(undefined)}}/>
+        <button className="btn" disabled={!text.trim()} onClick={()=>setChanges(supplementJob(job,text))}>Проверить изменения</button>
+        {changes && <>
+          {entries.length ? <div className="ed-update-preview">
+            {entries.map(([key,after])=><div key={key}>
+              <strong>{fieldNames[key]??key}</strong>
+              <span>{fieldValue(key,job[key as keyof Job])} → {fieldValue(key,after)}</span>
+            </div>)}
+          </div> : <p role="status">Новых распознанных данных нет.</p>}
+          {!!entries.length && <>
+            <p>Изменения попадут в редактор. Для сохранения нажмите «Готово».</p>
+            <button className="btn primary" onClick={()=>onApply(changes)}>Применить изменения</button>
+          </>}
+        </>}
       </div>
     </div>
   </section>
@@ -142,12 +170,12 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [duplicate, setDuplicate] = useState<{ match: Job; confirm: boolean }>()
-  const [imported,setImported] = useState<Job>()
   const [editing,setEditing] = useState(!job?.confirmed)
   const [paying,setPaying] = useState(false)
-  if (!draft) return imported
-    ? <StaffStep job={imported} onBack={()=>setImported(undefined)} onNext={setDraft}/>
-    : <Import open={setImported} onClose={onClose}/>
+  const [supplementing,setSupplementing] = useState(false)
+  if (!draft) return <Import open={setDraft} onClose={onClose}/>
+  if (supplementing) return <Supplement job={draft} onClose={()=>setSupplementing(false)}
+    onApply={changes=>{setDraft({...draft,...changes});setSupplementing(false);setEditing(true);setError('');setDuplicate(undefined)}}/>
   const data = draft
   const totals = summary(data)
   const blocks = phases(data)
@@ -210,7 +238,7 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
       {!editing && <button className="btn primary" onClick={()=>setPaying(true)}>{data.paidOn?'Изменить оплату':'Внести оплату'}</button>}
     </header>
     {paying && <Payment jobs={[data]} today={minskToday()} onSave={rows=>onSave(rows[0])} onClose={()=>setPaying(false)}/>}
-    {!editing && <JobDetails job={data} onEdit={()=>setEditing(true)}/>}
+    {!editing && <JobDetails job={data} onEdit={()=>setEditing(true)} onSupplement={()=>setSupplementing(true)}/>}
     {error && <div role="alert" className="ed-error">{error}</div>}
     {duplicate && <div className="ed-row ed-duplicate" role="alert">
       <span>Возможный дубль · {duplicate.match.venue} · {day(data.start && duplicate.match.start ? duplicate.match.start : duplicate.match.load)}</span>
@@ -263,7 +291,10 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
           {data.previousEarnings !== undefined && <small className="ed-previous">Прежняя сумма · {data.previousEarnings ? data.previousEarnings + ' BYN' : 'не указана'}</small>}
           {data.paymentChange && <small>{data.paymentChange === 'cancelled' ? 'Оплата отменена' : 'Дата оплаты изменена'}</small>}
         </section>
-        {!!data.history?.length && <section className="ed-panel ed-actions"><History job={data}/></section>}
+        <section className="ed-panel ed-actions">
+          <button type="button" className="btn" onClick={()=>setSupplementing(true)}><ClipboardPaste/>Дополнить</button>
+          <History job={data}/>
+        </section>
       </fieldset>
     </div>}
   </section>

@@ -126,6 +126,9 @@
 .ed-history article span { flex:1 1 260px; }
 .ed-actions { grid-column:1/-1; }
 .ed-actions .btn { justify-self:start; background:var(--tint); color:var(--accent); }
+.ed-update-preview { display:grid; gap:12px; }
+.ed-update-preview>div { display:grid; gap:4px; padding-top:10px; border-top:1px solid var(--line); }
+.ed-update-preview span { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; color:var(--muted); }
 .ed-vol .ed-figures:first-of-type { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .ed-read .ed-row { overflow-wrap:anywhere; }
 @container (width < 560px) { .ed-facts>div { grid-template-columns:repeat(2,1fr); } }

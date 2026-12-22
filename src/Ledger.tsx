@@ -145,6 +145,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
       </>}
       <span className="lg-duty"><small>Дежурство</small>{job.duty ? hours.duty : '—'}</span>
       <span className="lg-driver"><small>Водитель</small>{job.driver ? <Check aria-label="Да" size={17} strokeWidth={3}/> : '—'}</span>
+      <span className="lg-priority"><small>Приоритет</small>{job.projectValue || '—'}</span>
       <span className="lg-price"><small>Цена</small>{price === undefined ? '—' : money(price)}</span>
     </button>
   </article>
@@ -222,7 +223,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
     {detail ? <IncomeDetails data={totals} category={detail} reverse={reverse} onOpen={onOpen} onClose={() => setDetail(null)}/> :
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && view === 'table' && <div className="lg-labels">
-        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Цена</span>
+        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Цена</span>
       </div>}
       {rows.map(row => {
         const {id} = row.job

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseJob, parseStaff } from '../src/parse.ts'
+import { mergeStaff, parseJob, parseStaff, supplementJob } from '../src/parse.ts'
 
 const example = `Описание\t\t
 Павильон Север время готвоности уточняется. 45 мин. 21:00 конец, 22:00 начало демонтажа.
@@ -155,4 +155,62 @@ test('mixed clipboard rows retain only staff fields and omit customer and task n
     {name:'Четвёртый',nickname:'',role:'DJ',grade:'',task:''},
   ])
   assert.doesNotMatch(JSON.stringify(job), /Не сохранять|Контакт заказчика|000000000|согласован|Дежурный/u)
+})
+
+test('supplement changes only supplied fields and preserves payment, identity, plan and participation', () => {
+  const job = {...parseJob(example),confirmed:true,paidOn:'2031-06-01',earnings:'120',projectValue:'Высокий',
+    participation:'setup' as const,note:'Личная заметка',driver:true,originalPlan:{load:'',setup:'',ready:'',start:'',end:'',warehouse:''}}
+  const before = structuredClone(job)
+  const patch = supplementJob(job,'Описание\nДополнительный экран\nСостояние\nБронь\nАдрес площадки\nНовая улица, 4\nВремя готовности\n\nМасса, кг\n3 500,50')
+  assert.deepEqual(patch,{description:'Дополнительный экран',address:'Новая улица, 4',mass:'3500,50'})
+  assert.deepEqual(job,before)
+  const updated = {...job,...patch}
+  for (const key of ['id','venue','ready','confirmed','paidOn','earnings','projectValue','participation','driver','note','originalPlan'] as const)
+    assert.deepEqual(updated[key],job[key])
+  assert.deepEqual(supplementJob(job,'Нераспознанный текст'),{})
+  assert.deepEqual(supplementJob(job,''),{})
+})
+
+test('supplement updates linked visible intervals without losing additional shifts or actual unload', () => {
+  const base = parseJob(example)
+  const extra = {start:'2031-05-04T10:00',end:'2031-05-04T11:00'}
+  const job = {...base,assembly:[{start:base.load,end:base.ready},extra],
+    teardown:{start:base.end,end:'2031-05-05T05:30'},duty:{start:base.start,end:base.end}}
+  const patch = supplementJob(job,'Начало загрузки на складе 03.05.2031 08:00\nВремя готовности 04.05.2031 02:00\nДата окончания ивента 04.05.2031 22:00')
+  assert.deepEqual(patch.assembly,[{start:'2031-05-03T08:00',end:'2031-05-04T02:00'},extra])
+  assert.deepEqual(patch.teardown,{start:'2031-05-04T22:00',end:job.teardown.end})
+  assert.deepEqual(patch.duty,{start:base.start,end:'2031-05-04T22:00'})
+  const independent = {...job,duty:{start:'2031-05-04T17:00',end:'2031-05-04T20:00'},teardown:{start:'2031-05-04T22:30',end:job.teardown.end}}
+  const next = supplementJob(independent,'Дата окончания ивента 04.05.2031 22:00')
+  assert.equal(next.teardown,undefined)
+  assert.equal(next.duty,undefined)
+})
+
+test('empty venue and address never swallow the next CRM heading in a supplement', () => {
+  const job = parseJob(example)
+  for (const heading of ['Старт монтажа (бронь)','Дата окончания ивента','Прибытие на склад',
+    'Масса, кг','Мощность, ВТ','Объем, м. куб.','Сухая аренда','Клиент','Телефон']) {
+    for (const field of ['Название площадки','Адрес площадки']) {
+      const patch = supplementJob(job,field+'\n\n'+heading+'\n03.05.2031 09:00')
+      assert.equal(patch.venue,undefined,field+' / '+heading)
+      assert.equal(patch.address,undefined,field+' / '+heading)
+    }
+  }
+})
+
+test('staff supplement updates grades and tasks, retains omitted people and avoids duplicates on repeat', () => {
+  const existing = parseStaff('Первый\t@sample_one\tТехник\t1,5\tмонтаж\nВторой\t@sample_two\tDJ').staff
+  const job = {...parseJob(),staff:existing,crew:'2',participation:'teardown' as const}
+  const text = 'Первый\t@SAMPLE_ONE\tТехник\t2\tмонтаж/демонтаж\nТретий\t@sample_three\tВидеоинженер'
+  const patch = supplementJob(job,text)
+  assert.equal(patch.crew,'3')
+  assert.equal(patch.staff?.[0].grade,'2')
+  assert.equal(patch.staff?.[0].task,'монтаж/демонтаж')
+  assert.deepEqual(patch.staff?.[1],existing[1])
+  assert.equal(patch.participation,undefined)
+  assert.deepEqual(supplementJob({...job,...patch},text),{})
+  const anonymous = parseStaff('техник\t\tТехник\t\tмонтаж\nтехник\t\tТехник\t\tмонтаж').staff
+  assert.equal(mergeStaff(anonymous,anonymous).length,2)
+  assert.equal(mergeStaff(anonymous,[...anonymous,anonymous[0]]).length,3)
+  assert.equal(mergeStaff(existing,parseStaff('Первый\t@sample_one\tТехник').staff)[0].grade,'1,5')
 })

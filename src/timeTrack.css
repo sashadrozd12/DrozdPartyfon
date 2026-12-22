@@ -30,7 +30,7 @@
 .time-handle[data-empty=true]::after { border-style: dashed; }
 .time-handle:disabled,.time-label:disabled { opacity: 1; cursor: default; }
 .time-handle.moving,.time-handle:focus-visible { z-index: 1; }
-.time-handle.moving::after,.time-handle:enabled:hover::after { background: var(--accent); }
+.time-handle.moving::after,.time-handle:enabled:is(:hover,:focus-visible)::after { background: var(--accent); }
 .time-handle span {
   position: absolute;
   bottom: 100%;

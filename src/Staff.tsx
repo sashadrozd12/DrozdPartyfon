@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Plus, Users } from 'lucide-react'
+import { ChevronDown, Plus, Users } from 'lucide-react'
 import type { Job, StaffMember } from './model.ts'
-import { parseStaff } from './parse.ts'
+import { mergeStaff, parseStaff } from './parse.ts'
 import './staff.css'
 
 type ChangeStaff = (patch: Partial<Job>) => void
@@ -25,23 +25,12 @@ function StaffPaste({job, onChange}: {job: Job; onChange: ChangeStaff}) {
       setMessage('Сотрудники не распознаны. Скопируйте строки вместе с ролями.')
       return
     }
-    // A CRM paste may include the whole roster again. Match each existing
-    // position at most once to preserve multiple identical unnamed positions.
     const existing = job.staff ?? []
-    const unmatched = [...existing]
-    const additions = incoming.filter(person => {
-      const index = unmatched.findIndex(other => other.name === person.name &&
-        other.nickname.toLowerCase() === person.nickname.toLowerCase() &&
-        other.role === person.role && other.grade === person.grade && other.task === person.task)
-      if (index < 0) return true
-      unmatched.splice(index,1)
-      return false
-    })
-    if (additions.length) {
-      const staff = [...existing,...additions]
-      onChange({staff,crew:String(staff.length)})
-    }
-    setMessage(additions.length ? 'Добавлено сотрудников · ' + additions.length : 'Все сотрудники уже в списке')
+    const staff = mergeStaff(existing,incoming)
+    const changed = JSON.stringify(staff) !== JSON.stringify(existing)
+    if (changed) onChange({staff,crew:String(staff.length)})
+    const added = staff.length - existing.length
+    setMessage(added ? 'Добавлено сотрудников · ' + added : changed ? 'Сведения сотрудников обновлены' : 'Все сотрудники уже в списке')
   }
   return <div className="staff-paste">
     <textarea rows={2} aria-label="Таблица сотрудников" placeholder="Вставьте список сотрудников из CRM"
@@ -67,24 +56,4 @@ export function StaffList({job, onChange}: {job: Job; onChange?: ChangeStaff}) {
       onClick={() => setAdding(!adding)}><Plus/>Добавить</button>}
     {adding && onChange && <StaffPaste job={job} onChange={onChange}/>}
   </details>
-}
-
-export function StaffStep({job,onNext,onBack}: {
-  job: Job; onNext: (job: Job) => void; onBack: () => void
-}) {
-  const [draft,setDraft] = useState(job)
-  return <section className="ed staff-step">
-    <header className="ed-header">
-      <button className="icon-btn" type="button" aria-label="Назад" onClick={onBack}><ArrowLeft/></button>
-      <h2>Добавление работы · 2 из 2</h2>
-      <button className="btn primary" type="button" onClick={() => onNext(draft)}>Продолжить <ArrowRight/></button>
-    </header>
-    <div className="ed-scroll">
-      <div className="ed-import">
-        <div className="ed-lead"><Users/><h3>Персонал</h3>{!!draft.staff?.length && <b>{draft.staff.length}</b>}</div>
-        <StaffPaste job={draft} onChange={changes => setDraft(prev => ({...prev,...changes}))}/>
-        {!!draft.staff?.length && <StaffRows staff={draft.staff}/>}
-      </div>
-    </div>
-  </section>
 }

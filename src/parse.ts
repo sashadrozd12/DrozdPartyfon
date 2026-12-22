@@ -64,7 +64,7 @@ export function parseStaff(raw: string) {
 
 /** Match only values immediately following their own label. A blank date
  * must not take the next field's value, even in a flattened clipboard row. */
-export function parseJob(raw = ''): Job {
+export function parseJob(raw = '', suggestVenue = true): Job {
   const [form, table = ''] = raw.replace(/\r\n?/g, '\n').replace(/[\u00a0\u202f]/g, ' ').split(staffHeader, 2)
   const people = parseStaff(table)
   const order = form.replace(/[\t ]+/g, ' ').replace(/ *\n */g, '\n')
@@ -93,12 +93,12 @@ export function parseJob(raw = ''): Job {
 
   const line = (label: RegExp) => {
     const input = value(label, /([^\n]+)/)?.[1] ?? ''
-    return input.split(/(?:^|\s)(?:Состояние|Статус|Бригада\s*\/\s*склад|Начало загрузки|Время доступа|Дата начала ивента|Время готовности|Адрес|Название площадки|Координаты площадки|Технический менеджер|Менеджер проекта|Количество сотрудников|Описание)(?=\s|:|$)/iu)[0]?.trim() ?? ''
+    return input.split(/(?:^|\s)(?:Состояние|Статус|Бригада\s*\/\s*склад|Долгосрочный прокат|Сухая аренда|Начало загрузки|Старт монтажа|Время доступа|Дата (?:начала|окончания) ивента|Время готовности|Прибытие на склад|Масса *,? *кг|Мощность *,? *Вт|Объ[её]м *,? *м|Адрес|Название площадки|Координаты площадки|Технический менеджер|Менеджер проекта|Количество сотрудников|Описание|Клиент|Контактное лицо|Телефон|Кладовщик|Ремонт единиц)(?=\s|:|\.|³|3|$)/iu)[0]?.trim() ?? ''
   }
   const candidate = description.split(/\s+время\s|[.;\n]/iu)[0]?.trim() ?? ''
   // The start of a free-form description is only a suggestion for review.
   const venue = line(/Название площадки/) || line(/Площадка/) ||
-    (candidate === description ? candidate.split(' ')[0] : candidate) || ''
+    (suggestVenue ? (candidate === description ? candidate.split(' ')[0] : candidate) : '') || ''
   const crew = people.crew || value(/(?:Количество|Число) сотрудников|Сотрудники|Бригада\s*\/\s*склад/,
     /(\d+)(?: *(?:чел\.?|человек|сотрудник[а-я]*))? *(?=\n|$|Долгосрочный прокат|Сухая аренда)/)?.[1] || ''
 
@@ -116,4 +116,56 @@ export function parseJob(raw = ''): Job {
     volume: amount(/Объ[её]м *,? *(?:м\.? *куб\.?|м³|м3)/),
     note: '', earnings: '', participation: 'both', assembly: [], confirmed: false,
   }
+}
+
+/** Update each named person once; repeated anonymous positions keep their count. */
+export function mergeStaff(existing: StaffMember[], incoming: StaffMember[]): StaffMember[] {
+  const result = existing.map(person => ({...person}))
+  const available = new Set(existing.map((_,i) => i))
+  const same = (a: string,b: string) => a.trim().toLocaleLowerCase('ru') === b.trim().toLocaleLowerCase('ru')
+  for (const person of incoming) {
+    const index = [...available].find(i => {
+      const other = existing[i]
+      if (person.nickname && other.nickname) return same(person.nickname,other.nickname)
+      if (person.name && !role.test(person.name) && same(person.name,other.name)) return true
+      return Object.keys(person).every(k => person[k as keyof StaffMember] === other[k as keyof StaffMember])
+    })
+    if (index === undefined) result.push({...person})
+    else {
+      available.delete(index)
+      result[index] = {...existing[index],...Object.fromEntries(Object.entries(person).filter(([,v])=>v !== ''))}
+    }
+  }
+  return result
+}
+
+/** Only explicitly supplied, nonempty CRM fields can replace existing values. */
+export function supplementJob(job: Job, raw: string): Partial<Job> {
+  const incoming = parseJob(raw,false)
+  const patch: Partial<Job> = {}
+  const fields = ['venue','address','description','mass','power','volume','load','setup','ready','start','end','warehouse'] as const
+  for (const key of fields) {
+    if (incoming[key] && incoming[key] !== job[key]) patch[key] = incoming[key]
+  }
+  const people = incoming.staff ?? (!fields.some(k => incoming[k]) ? parseStaff(raw).staff : [])
+  if (people.length) {
+    const staff = mergeStaff(job.staff ?? [],people)
+    if (JSON.stringify(staff) !== JSON.stringify(job.staff)) patch.staff = staff
+    if (String(staff.length) !== job.crew) patch.crew = String(staff.length)
+  } else if (incoming.crew && !job.staff?.length && incoming.crew !== job.crew) patch.crew = incoming.crew
+  if (job.assembly.length && (patch.load || patch.ready || (!job.load && patch.setup))) {
+    patch.assembly = [{...job.assembly[0],
+      ...((patch.load || (!job.load && patch.setup)) && {start:patch.load || patch.setup!}),
+      ...(patch.ready && {end:patch.ready}),
+    },...job.assembly.slice(1)]
+  }
+  if (job.duty) {
+    const duty = {...job.duty}
+    for (const key of ['start','end'] as const) {
+      if (patch[key] && (!duty[key] || duty[key] === job[key])) duty[key] = patch[key]!
+    }
+    if (duty.start !== job.duty.start || duty.end !== job.duty.end) patch.duty = duty
+  }
+  if (patch.end && job.teardown?.start === job.end) patch.teardown = {...job.teardown,start:patch.end}
+  return patch
 }

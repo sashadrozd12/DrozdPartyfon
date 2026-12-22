@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef, useState, type PointerEvent} from 'react'
 import type {Span} from './model.ts'
 import type {Block} from './timeline.ts'
 import {PhaseBar} from './PhaseBar.tsx'
-import {handleCenters, minutes, movedStamp, type TrackPoint} from './track.ts'
+import {minutes, movedStamp, type TrackPoint} from './track.ts'
 import './timeTrack.css'
 
 export type {TrackPoint} from './track.ts'
@@ -89,11 +89,10 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
   const length = drag?.length ?? max - min + 2 * padding
   const clamp = (n: number) => Math.min(length,Math.max(0,n - first))
   const positions = handles.map(({at}) => clamp(at) * width / length)
-  const centers = handleCenters(positions,width)
   const parts = blocks.map(block => ({...block,from:clamp(minutes(block.start)),to:clamp(minutes(block.end))}))
 
-  function move(index: number, anchor: number, delta: number) {
-    const value = movedStamp(drag?.points ?? points,index,anchor,delta,compact)
+  function move(index: number, anchor: number, movement: number | 'previous' | 'next') {
+    const value = movedStamp(drag?.points ?? points,index,anchor,movement,compact)
     if (value !== undefined && points[index].value !== value) onChange(points[index].id,value)
   }
   function begin(event: PointerEvent<HTMLButtonElement>, id: string, anchor: number) {
@@ -107,16 +106,16 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
       <div className="time-band"><PhaseBar parts={parts} max={length}/></div>
       {width > 0 && <svg aria-hidden="true" width="100%" height="100%">
         {handles.map(({point,index},i) => <polyline key={point.id}
-          points={positions[i]+',21 '+centers[i]+',36 '+(index+.5)*width/points.length+',54'}/>)}
+          points={positions[i]+',21 '+positions[i]+',36 '+(index+.5)*width/points.length+',54'}/>)}
       </svg>}
       {handles.map(({point,index,at},i) => <button key={point.id} type="button"
         className={'time-handle' + (drag?.id === point.id ? ' moving' : '')} data-id={point.id}
-        data-empty={!point.value} style={{left:centers[i]}} disabled={locked}
+        data-empty={!point.value} style={{left:positions[i]}} disabled={locked}
         aria-label={'Передвинуть · ' + point.label} title={point.label}
         onKeyDown={event => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
           event.preventDefault()
-          move(index,at,event.key === 'ArrowLeft' ? -10 : 10)
+          move(index,at,event.key === 'ArrowLeft' ? 'previous' : 'next')
         }}
         onPointerDown={event => begin(event,point.id,at)}
         onPointerMove={event => {
@@ -125,7 +124,7 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
         }}
         onLostPointerCapture={event => { if (drag?.pointer === event.pointerId) setDrag(undefined) }}>
         {drag?.id === point.id && point.value && <span style={{
-          left: centers[i] < 115 ? 0 : 'auto', right: centers[i] > width - 115 ? 0 : 'auto',
+          left: positions[i] < 115 ? 0 : 'auto', right: positions[i] > width - 115 ? 0 : 'auto',
         }}>{point.label} · {date(point.value)} {clock(point.value)}</span>}
       </button>)}
     </div>

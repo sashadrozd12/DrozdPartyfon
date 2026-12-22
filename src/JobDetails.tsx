@@ -1,4 +1,4 @@
-import { ChevronDown, Pencil } from 'lucide-react'
+import { ChevronDown, ClipboardPaste, Pencil } from 'lucide-react'
 import { summary } from './domain.ts'
 import { joinsSetup, joinsTeardown, type Job, type Span, type StaffMember } from './model.ts'
 import { StaffList } from './Staff.tsx'
@@ -27,6 +27,7 @@ function value(key:string,v:unknown):string{
   if(['load','setup','ready','start','end','warehouse','paidOn'].includes(key))return stamp(String(v))
   return String(v)
 }
+export {names as fieldNames, value as fieldValue}
 
 export function History({job}:{job:Job}){
   if(!job.history?.length)return null
@@ -42,7 +43,7 @@ export function History({job}:{job:Job}){
   </details>
 }
 
-export function JobDetails({job,onEdit}:{job:Job;onEdit:()=>void}){
+export function JobDetails({job,onEdit,onSupplement}:{job:Job;onEdit:()=>void;onSupplement:()=>void}){
   const totals=summary(job)
   const facts=[
     ...(joinsSetup(job)?[['Монтаж',totals.setup]]:[]),
@@ -71,7 +72,10 @@ export function JobDetails({job,onEdit}:{job:Job;onEdit:()=>void}){
         <StaffList job={job}/>
       </section>
       <section className="ed-panel ed-actions">
-        <button className="btn" onClick={onEdit}><Pencil/>Изменить</button>
+        <div className="ed-row">
+          <button className="btn" onClick={onEdit}><Pencil/>Изменить</button>
+          <button className="btn" onClick={onSupplement}><ClipboardPaste/>Дополнить</button>
+        </div>
         <History job={job}/>
       </section>
     </div>
