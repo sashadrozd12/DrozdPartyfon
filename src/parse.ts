@@ -1,4 +1,4 @@
-import type { Job, Stamp } from './model.ts'
+import type { Job, StaffMember, Stamp } from './model.ts'
 
 // crypto.randomUUID is unavailable on a phone previewing an HTTP LAN address.
 export function uuid() {
@@ -9,22 +9,57 @@ export function uuid() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
-const staffHeader = /(?:^|\s)Сотрудник\s+Telegram\s+Роль\s+Грейд\s+Функция\s+Задачи\s+Проверено\s+Бригадир\s+Водитель\s+Примечание(?=\s|$)/iu
+const staffHeader = /(?:^|\s)Сотрудник\s+Telegram\s+Роль\s+Грейд\s+Функция(?:\s+Задачи\s+Проверено\s+Бригадир\s+Водитель\s+Примечание)?(?=\s|$)/iu
 const role = /^(?:Техник|Хелпер|Хэлпер|Видеоинженер|Звукорежисс[её]р|Художник по свету|DJ|Диджей|Водитель)$/iu
+const grade = /^(?:-|—|\d+(?:[.,]\d+)?)$/u
+const task = /^(?:монтаж(?:\s*\/\s*демонтаж)?|демонтаж|погрузочно-разгрузочные работы|звукотехник|слежка за звуком|дежурный)$/iu
+const clean = (cell: string) => cell.trim().replace(/\s+/gu, ' ')
+function nickname(value: string) {
+  const nick = value.replace(/^(?:(?:https?:\/\/)?t\.me\/|@)/iu, '').replace(/\/$/u, '')
+  return /^[\p{L}\d_]+$/u.test(nick) && /\p{L}/u.test(nick) ? nick : ''
+}
 
-// The CRM copies the table either as rows with tabs or as a column of cells
-// without empty fields. Only the headcount belongs to the job.
 export function parseStaff(raw: string) {
   const table = raw.split(staffHeader, 2)[1] ?? raw
-  const cells = table.split(/[\r\n\t]/u).map(cell => cell.trim().replace(/\s+/gu, ' ')).filter(Boolean)
-  let count = 0
-  cells.forEach((cell, index) => {
-    if (!role.test(cell)) return
-    // An unassigned position can have its role repeated in the name column.
-    if (cell.toLowerCase() === cells[index + 1]?.toLowerCase()) return
-    count++
-  })
-  return { crew: count ? String(count) : '' }
+  const staff: StaffMember[] = []
+  function record(name: string, nick: string, role: string, level = '', task = '') {
+    staff.push({
+      name, nickname: nickname(nick), role,
+      grade: /^\d/u.test(level) && grade.test(level) ? level : '',
+      task: task === '-' ? '' : task,
+    })
+  }
+  // When copied as one cell per line, empty columns disappear. Anchor each
+  // position to its role. Trailing notes must not become the next name.
+  const cells: string[] = []
+  function readColumn() {
+    let first = 0
+    for (let i = 0; i < cells.length; i++) {
+      const position = cells[i]
+      if (!role.test(position) || position.toLowerCase() === cells[i+1]?.toLowerCase()) continue
+      const fields = cells.slice(first, i).filter(s => !/^(?:согласован|проверено|бригадир)$/iu.test(s)
+        && !grade.test(s) && !task.test(s) && !/^(?:\+?\d[\s()\d-]+|[^ ]+@[^ ]+)$/u.test(s))
+      const last = fields.at(-1) ?? ''
+      const nick = fields.length > 1 || /^(?:@|(?:https?:\/\/)?t\.me\/)/iu.test(last) ? nickname(last) : ''
+      const name = nick ? fields.at(-2) ?? '' : last
+      first = i + 1
+      const level = grade.test(cells[first]) ? cells[first++] : ''
+      const assignment = task.test(cells[first]) ? cells[first++] : ''
+      record(name, nick, position, level, assignment)
+    }
+    cells.length = 0
+  }
+  for (const line of table.split(/\r\n?|\n/u)) {
+    const row = line.split('\t').map(clean)
+    if (row.length >= 3 && role.test(row[2])) {
+      readColumn()
+      record(row[0], row[1], row[2], row[3], row[4])
+    } else {
+      cells.push(...row.filter(Boolean))
+    }
+  }
+  readColumn()
+  return {crew: staff.length ? String(staff.length) : '', staff}
 }
 
 /** Match only values immediately following their own label. A blank date
@@ -69,6 +104,7 @@ export function parseJob(raw = ''): Job {
 
   return {
     id: uuid(), venue, address: line(/Адрес площадки/) || line(/Адрес(?! площадки)/), crew, description,
+    ...(people.staff.length && {staff:people.staff}),
     load: stamp(/Начало загрузки на складе/),
     setup: stamp(/Старт монтажа(?:\s*\(бронь\))?/),
     ready: stamp(/Время готовности/),

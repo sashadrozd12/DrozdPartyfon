@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { addDays } from './domain.ts'
 import type { Day } from './model.ts'
 import { dateOf, days, monthStart, numberOf, shiftMonth, weekDay } from './time.ts'
@@ -16,12 +16,13 @@ export function dateLabel({from, to}: DateRange) {
 
 type Props = {
   today: Day
+  single?: boolean
   value?: DateRange
   onChange: (selection: DateRange) => void
   onClose: () => void
 }
 
-export default function DatePicker({today, value, onChange, onClose}: Props) {
+export default function DatePicker({today, value, onChange, onClose, single = false}: Props) {
   const [month, setMonth] = useState(monthStart(value?.from ?? today))
   const [selection, select] = useState(value)
   const [preview, show] = useState<DateRange>()
@@ -74,9 +75,10 @@ export default function DatePicker({today, value, onChange, onClose}: Props) {
   }
 
   return createPortal(<div className="shade" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-    <section className="lg-picker" role="dialog" aria-modal="true" aria-label="Выбрать даты" ref={dialog} tabIndex={-1}
+    <section className={'lg-picker' + (single ? ' lg-single' : '')} role="dialog" aria-modal="true"
+      aria-label={single ? 'Выбрать дату' : 'Выбрать даты'} ref={dialog} tabIndex={-1}
       onKeyDown={e => {
-        if (e.key === 'Escape') onClose()
+        if (e.key === 'Escape') { e.stopPropagation(); onClose() }
         if (e.key !== 'Tab') return
         const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')
         const first = buttons[0], last = buttons[buttons.length - 1]
@@ -85,27 +87,31 @@ export default function DatePicker({today, value, onChange, onClose}: Props) {
       }}>
       <div>
         <header>
-          <button className="icon-btn" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month,-1))}><ChevronLeft/></button>
+          <button type="button" className="icon-btn" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month,-1))}><ChevronLeft/></button>
           <strong>{dateOf(month).toLocaleDateString('ru', {month:'long'})} {month.slice(0,4)}</strong>
-          <button className="icon-btn" aria-label="Следующий месяц" onClick={() => setMonth(shiftMonth(month,1))}><ChevronRight/></button>
+          <button type="button" className="icon-btn" aria-label="Следующий месяц" onClick={() => setMonth(shiftMonth(month,1))}><ChevronRight/></button>
+          {single && <button type="button" className="icon-btn" aria-label="Закрыть календарь" onClick={onClose}><X size={18}/></button>}
         </header>
         <div className="lg-days">
           {cells.slice(0,7).map(d => <small key={d}>{weekDay(d)}</small>)}
-          {cells.map(d => <button key={d} data-day={d} aria-label={format(d)}
+          {cells.map(d => <button key={d} type="button" data-day={d} aria-label={format(d)}
             aria-current={d === today ? 'date' : undefined}
             aria-pressed={!!range && d >= range.from && d <= range.to}
             className={d === range?.from || d === range?.to ? 'lg-edge' : monthStart(d) !== month ? 'lg-outside' : ''}
-            onPointerDown={e => start(e,d)} onPointerMove={move} onPointerUp={finish}
+            onPointerDown={single ? undefined : e => start(e,d)} onPointerMove={move} onPointerUp={finish}
             onPointerCancel={finish} onLostPointerCapture={finish}
-            onClick={e => { if (e.detail === 0) choose(d) }}>{numberOf(d)}</button>)}
+            onClick={e => {
+              if (single) onChange({from:d,to:d})
+              else if (e.detail === 0) choose(d)
+            }}>{numberOf(d)}</button>)}
         </div>
       </div>
-      <div className="lg-selection">
+      {!single && <div className="lg-selection">
         <strong aria-live="polite">{range ? dateLabel(range) : 'День или период'}</strong>
         <p>Нажмите на день или протяните от первой даты до последней. Можно выбрать две даты по очереди.</p>
         <button className="btn primary" disabled={!selection} onClick={() => selection && onChange(selection)}>Применить</button>
         <button className="btn" onClick={onClose}>Отмена</button>
-      </div>
+      </div>}
     </section>
   </div>, document.getElementById('root')!)
 }

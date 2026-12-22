@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import {
-  Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, ChartNoAxesGantt,
-  Check, ChevronDown, ChevronRight, CircleCheck, LayoutGrid,
-  Plus, Square, SquareCheck, Table2, Wallet, X,
+  ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarRange, ChartNoAxesGantt,
+  Check, ChevronDown, ChevronRight, LayoutGrid, Plus, Table2, Wallet, X,
 } from 'lucide-react'
 import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
 import DatePicker, { type DateRange, dateLabel } from './DatePicker.tsx'
-import { income, money } from './money.ts'
+import { amount, income, money } from './money.ts'
+import { Payment } from './Payment.tsx'
 import type { Job } from './model.ts'
 import './ledger.css'
 
@@ -49,7 +49,6 @@ function rowFor(job: Job, today: string) {
 
 type Row = ReturnType<typeof rowFor>
 type View = typeof views[number][0]
-type Payment = { ids: string[]; date: string; original?: string }
 type Income = ReturnType<typeof income>
 type Category = Income['rows'][number]['kind']
 const incomeLabels = {
@@ -86,12 +85,13 @@ function IncomeDetails({data, category, reverse, onOpen, onClose}: {
   </div>
 }
 
-function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onEdit }: {
+function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
   row: Row; view: View; max: number; selected: boolean; selecting: boolean
-  onSelect: () => void; onOpen: () => void; onEdit: () => void
+  onSelect: () => void; onOpen: () => void
 }) {
   const {job, first, last, state, hours, minutes} = row
   const due = state === 'due'
+  const price = amount(job.earnings)
   const press = useRef<{x: number; y: number; timer: number} | null>(null)
   const held = useRef(false)
   function stop() {
@@ -108,10 +108,15 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onEdit 
       onSelect()
     }, 500)}
   }
-  const change = job.paymentChange === 'cancelled' ? (job.paidOn ? 'Была отмена' : 'Оплата отменена')
-    : job.paymentChange === 'changed' ? 'Дата изменена' : ''
   return <article className={'lg-row lg-' + state + (selected ? ' lg-picked' : '')}>
     <button type="button" className="lg-main" onPointerDown={start}
+      title={stateNames[state]} aria-description={stateNames[state]} aria-pressed={selecting && due ? selected : undefined}
+      onKeyDown={e => {
+        if (due && e.key === ' ') {
+          e.preventDefault()
+          if (!e.repeat) onSelect()
+        }
+      }}
       onPointerLeave={stop} onPointerCancel={stop} onPointerUp={stop}
       onPointerMove={e => {
         const p = press.current
@@ -127,7 +132,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onEdit 
       }}
       disabled={selecting && !due}>
       <span className="lg-date">{first ? range(first, last) : 'Без даты'}</span>
-      <span className="lg-place"><strong>{job.venue}</strong><small>{job.address || 'Адрес не указан'}</small></span>
+      <span className="lg-place"><strong>{job.venue}</strong></span>
       {view === 'bars' ? <span className="lg-plot">
         {(['setup','teardown'] as const).map(key =>
           <span key={key}><small>{key === 'setup' ? 'Монтаж' : 'Демонтаж'}</small>
@@ -139,19 +144,9 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onEdit 
         <span className="lg-teardown"><small>Демонтаж</small>{hours.teardown}</span>
       </>}
       <span className="lg-duty"><small>Дежурство</small>{job.duty ? hours.duty : '—'}</span>
-      <span className="lg-state">
-        <span>{state === 'active' ? <Activity aria-hidden="true"/> : <i/>}{stateNames[state]}</span>
-        {job.paidOn && <small>{shortDate(job.paidOn)}</small>}
-        {change && <small>{change}</small>}
-      </span>
+      <span className="lg-driver"><small>Водитель</small>{job.driver ? <Check aria-label="Да" size={17} strokeWidth={3}/> : '—'}</span>
+      <span className="lg-price"><small>Цена</small>{price === undefined ? '—' : money(price)}</span>
     </button>
-    {due ? <button className="lg-action" type="button" onClick={onSelect} aria-pressed={selected}
-      aria-label={'Выбрать для оплаты · ' + job.venue}>
-      {selected ? <SquareCheck size={19}/> : <Square size={19}/>}
-    </button> : state === 'paid' && !selecting ?
-      <button className="lg-action" type="button" onClick={onEdit} aria-label={'Изменить оплату · ' + job.venue} title="Изменить оплату">
-        <CalendarDays size={18}/>
-      </button> : null}
   </article>
 }
 
@@ -162,9 +157,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
   const [periodOpen, setPeriodOpen] = useState(false)
   const [detail, setDetail] = useState<Category | null>(null)
   const [ids, setIds] = useState<string[]>([])
-  const [payment, setPayment] = useState<Payment | null>(null)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [payment, setPayment] = useState(false)
   const payDay = nextPay(today)
   const dates = typeof filter === 'object' ? filter : undefined
   const source = filter === 'unpaid' ? jobs.filter(j => !j.paidOn) : jobs
@@ -185,45 +178,19 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
     setIds([])
     setPeriodOpen(false)
   }
-  function openPayment(list: string[], original?: string) {
-    setError('')
-    setPayment({ids:list, date:original ?? today, original})
-  }
-  async function save(cancel = false) {
-    if (!payment || saving) return
-    const updated = jobs.filter(j => payment.ids.includes(j.id) && j.confirmed && j.paidOn === payment.original)
-    if (updated.length !== payment.ids.length) {
-      setError('Список работ изменился. Выберите работы ещё раз.')
-      return
-    }
-    setSaving(true)
-    try {
-      await onPay(updated.map(j => ({
-        ...j, paidOn: cancel ? undefined : payment.date,
-        paymentChange: cancel ? 'cancelled'
-          : payment.date !== (payment.original ?? today) ? 'changed' : j.paymentChange,
-      })))
-      setIds([])
-      setPayment(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось сохранить оплату')
-    } finally { setSaving(false) }
-  }
   return <section className="lg-root" aria-label="Учёт работ">
     <div className="lg-tools">
       {selecting ? <>
         <button className="icon-btn" aria-label="Снять выделение" onClick={() => setIds([])}><X size={18}/></button>
         <b>Выбрано · {selected.length}</b>
-        <button className="btn primary" onClick={() => openPayment(selected.map(r => r.job.id))}>
-          <CircleCheck size={17}/>Оплачено
-        </button>
+        <button className="btn primary" onClick={() => setPayment(true)}>Внести оплату</button>
       </> : <>
         <div className="lg-period" role="group" aria-label="Показать работы">
           <button aria-pressed={filter === 'unpaid'} onClick={() => changePeriod('unpaid')}>Неоплаченные</button>
           <button aria-pressed={filter === 'all'} onClick={() => changePeriod('all')}>Все</button>
           <button aria-pressed={!!dates} aria-expanded={periodOpen} aria-haspopup="dialog"
             aria-label="Выбрать даты" title={dates ? dateLabel(dates) : 'Выбрать даты'} onClick={() => setPeriodOpen(true)}>
-            <CalendarDays size={16}/><span>{dates ? dateLabel(dates) : 'Даты'}</span>
+            <CalendarRange size={16}/><span>{dates ? dateLabel(dates) : 'Даты'}</span>
           </button>
         </div>
         <button className="icon-btn" aria-label={reverse ? 'Сначала старые' : 'Сначала новые'}
@@ -255,33 +222,18 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
     {detail ? <IncomeDetails data={totals} category={detail} reverse={reverse} onOpen={onOpen} onClose={() => setDetail(null)}/> :
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && view === 'table' && <div className="lg-labels">
-        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Статус</span>
+        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Цена</span>
       </div>}
       {rows.map(row => {
-        const {id, paidOn} = row.job
+        const {id} = row.job
         return <JobRow key={id} {...{row, view, max, selecting}} selected={ids.includes(id)}
           onOpen={() => onOpen(row.job)}
-          onEdit={() => openPayment([id], paidOn)}
           onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
       })}
       {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
         : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Работ пока нет'}</div>}
     </div>}
-    {payment && <div className="lg-overlay">
-      <form className="lg-payment" role="dialog" aria-modal="true" aria-label="Дата оплаты"
-        onSubmit={e => {e.preventDefault(); void save()}}
-        onKeyDown={e => {if (e.key === 'Escape' && !saving) setPayment(null)}}>
-        <div><strong>{payment.original ? 'Изменить оплату' : 'Оплачено · ' + payment.ids.length}</strong>
-          <button className="icon-btn" type="button" aria-label="Закрыть" disabled={saving} onClick={() => setPayment(null)}><X size={18}/></button>
-        </div>
-        <label>Дата оплаты<input type="date" required autoFocus value={payment.date} disabled={saving}
-          onChange={e => setPayment({...payment,date:e.target.value})}/></label>
-        {error && <small role="alert">{error}</small>}
-        <div>
-          {payment.original && <button type="button" className="btn" disabled={saving} onClick={() => void save(true)}>Отменить оплату</button>}
-          <button type="submit" className="btn primary" disabled={!payment.date || saving}><Check size={16}/>Сохранить</button>
-        </div>
-      </form>
-    </div>}
+    {payment && <Payment jobs={selected.map(row => row.job)} today={today} onClose={() => setPayment(false)}
+      onSave={async updated => {await onPay(updated); setIds([])}}/>}
   </section>
 }

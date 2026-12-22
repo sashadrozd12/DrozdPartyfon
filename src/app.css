@@ -54,6 +54,10 @@ svg{width:1.28em;height:1.28em;flex:none}
 .prefs p{line-height:1.8}
 .pref-open,.choices button{padding:10px;width:100%;font-weight:680;justify-content:flex-start;border-radius:12px;font-size:14px}
 .pref-open span{margin-left:auto;color:var(--muted)}
+.compact-switch{width:44px;height:26px;border-radius:99px;background:var(--line);padding:3px}
+.compact-switch::before{content:'';display:block;width:20px;height:20px;background:var(--muted);border-radius:50%}
+.pref-open[aria-checked=true] .compact-switch{background:var(--accent)}
+.pref-open[aria-checked=true] .compact-switch::before{background:var(--on-accent);margin-left:auto}
 .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px}
 .choices button{touch-action:pan-y;-webkit-touch-callout:none}
 .swatch{display:inline-block;width:36px;height:36px;border-radius:11px;box-shadow:inset 0 0 0 1px #9993}
@@ -73,3 +77,40 @@ svg{width:1.28em;height:1.28em;flex:none}
 @container (width < 730px){.brand b,.app-header .demo{display:none}.app-header{gap:14px;padding:0 10px}.app-header nav button{font-size:12px}}
 @container (width < 520px){.app-header nav button svg{display:none}.app-header .brand{display:none}.app-header nav{gap:12px}}
 @container (height < 440px){.prefs header{margin-bottom:5px}.choices button{padding:5px}.swatch{width:28px;height:28px}}
+
+/* In compact mode the app and section controls share a single toolbar. */
+[data-compact=true] .app-shell{--nav-space:254px;--menu-space:48px;--tools-height:48px;--gutter:4px}
+[data-compact=true] .app-header{
+  position:absolute;inset:0 0 auto;z-index:6;pointer-events:none;background:transparent;
+  height:var(--tools-height);padding:0 4px;border:0
+}
+[data-compact=true] .app-header :is(nav,.header-right){pointer-events:auto;gap:4px}
+[data-compact=true] .app-header :is(.brand,.demo){display:none}
+[data-compact=true] .app-header nav button{padding:0 8px;font-size:14px}
+[data-compact=true] .app-header .add-job{font-size:0;padding:0;width:40px;gap:0}
+[data-compact=true] .add-job svg{width:20px;height:20px}
+[data-compact=true] .add-job span{display:none}
+[data-compact=true] .app-shell :is(.cal-tools,.lg-tools){
+  min-height:var(--tools-height);padding:0 var(--menu-space) 0 var(--nav-space);gap:8px
+}
+[data-compact=true] .app-shell .cal-tools{height:var(--tools-height);padding-right:calc(var(--menu-space) + 44px)}
+[data-compact=true] .lg-root{margin:0 4px 4px;--lg-space:8px;--lg-radius:10px}
+[data-compact=true] .lg-root .lg-income{margin-bottom:4px}
+[data-compact=true] .lg-root :is(.lg-main,.lg-labels,.lg-sum){padding-block:5px}
+@media (pointer:coarse){[data-compact=true] .lg-root .lg-main{min-height:36px}}
+[data-compact=true] .lg-root .lg-list.lg-cards{gap:4px}
+@container (width < 1170px) or (height < 610px){
+  [data-compact=true] .app-shell{--nav-space:80px;--menu-space:40px;--tools-height:44px}
+  [data-compact=true] .app-header nav button{padding:0;font-size:0;width:36px;gap:0}
+  [data-compact=true] .app-header nav button svg{display:block;width:18px;height:18px}
+  [data-compact=true] .app-header :is(.add-job,.menu-toggle){width:34px;height:34px}
+  [data-compact=true] .app-shell :is(.cal-tools,.lg-tools){gap:4px}
+}
+@container (width < 750px){
+  [data-compact=true] .app-shell{--nav-space:0px}
+  [data-compact=true] .app-header nav{display:none}
+}
+@container (width < 560px){
+  [data-compact=true] .app-header .add-job{display:none}
+  [data-compact=true] .app-shell .cal-tools{padding-right:var(--menu-space)}
+}

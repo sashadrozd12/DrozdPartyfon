@@ -49,17 +49,30 @@ declare
   source jsonb;
   expected_plan jsonb;
   expected_previous jsonb;
-  editable constant text[] := array['paidOn', 'paymentChange', 'earnings', 'previousEarnings', 'originalPlan'];
+  changes jsonb;
+  internal constant text[] := array['history','previousEarnings','paymentChange','originalPlan'];
 begin
   if tg_op = 'INSERT' then
+    if new.payload ? 'history' then
+      raise exception 'New jobs cannot supply history';
+    end if;
     source := new.payload;
   else
     if old.id <> new.id or old.owner_id <> new.owner_id then
       raise exception 'Immutable work identity';
     end if;
-    if old.payload->'confirmed' = 'true'::jsonb and
-      (old.payload - editable) is distinct from (new.payload - editable) then
-      raise exception 'Confirmed work is locked';
+    if old.payload->'history' is distinct from new.payload->'history' then
+      raise exception 'Stale job history' using errcode = '40001';
+    end if;
+    select jsonb_object_agg(k, jsonb_build_array(old.payload->k, new.payload->k))
+      into changes
+      from jsonb_object_keys((old.payload || new.payload) - internal) as fields(k)
+      where old.payload->k is distinct from new.payload->k;
+    if changes is not null then
+      new.payload := jsonb_set(new.payload, '{history}',
+        coalesce(old.payload->'history','[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+          'at', to_char(statement_timestamp() at time zone 'Europe/Minsk','YYYY-MM-DD"T"HH24:MI'),
+          'changes', changes)));
     end if;
     source := old.payload;
     expected_plan := old.payload->'originalPlan';
@@ -89,7 +102,7 @@ revoke all on function partyfon_private.check_job_change() from public, anon, au
 -- that edits a schedule while retaining the original snapshot.
 create trigger partyfon_initial_plan after insert on public.partyfon_jobs
   for each row execute function partyfon_private.check_job_change();
-create trigger partyfon_lock_confirmed before update on public.partyfon_jobs
+create trigger partyfon_record_change before update on public.partyfon_jobs
   for each row execute function partyfon_private.check_job_change();
 
 commit;

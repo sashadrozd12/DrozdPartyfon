@@ -1,16 +1,18 @@
 import {useEffect,useRef,useState} from 'react'
-import {CalendarDays,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus} from 'lucide-react'
-import type {Day,Job} from './model'
+import {ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
+import {joinsSetup,joinsTeardown,type Day,type Job} from './model'
 import {addDays,intersects,summary,startOfWeek,recordedDates} from './domain'
 import {dateOf,dayOf,days,midnight,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
 import {daily,labels,phases,type Phase} from './timeline'
 import {PhaseBar} from './PhaseBar'
+import {SingleDay} from './SingleDay'
 import './calendar.css'
 
 type View='week'|'day'|'month'|'columns'
 type Props={jobs:Job[];today:Day;onOpen:(job:Job)=>void;onAdd:()=>void;onSave:(jobs:Job[])=>Promise<void>}
 const ticks=Array.from({length:13},(_,i)=>i*2)
 const percent=(n:number)=>n/14.4+'%'
+const dayMonth=(day:Day)=>day.slice(8)+'.'+day.slice(5,7)
 const inDay=(jobs:Job[],d:Day)=>jobs.filter(j=>intersects(j,d,d)).sort((a,b)=>a.load.localeCompare(b.load))
 function Timeline({job,day,open,vertical=false}:{job:Job;day:Day;open:(job:Job)=>void;vertical?:boolean}){
   const parts=daily(job,day)
@@ -22,12 +24,12 @@ function Timeline({job,day,open,vertical=false}:{job:Job;day:Day;open:(job:Job)=
   }
   const from=Math.min(...parts.map(s=>s.from)),to=Math.max(...parts.map(s=>s.to))
   const range=timeOf(offset(midnight(day),from))+' – '+(to===1440?'24:00':timeOf(offset(midnight(day),to)))
-  return <button className={'schedule-item'+(job.confirmed?' is-final':'')} onClick={()=>open(job)} aria-label={job.venue+' '+range}>
-    <span className="job-label" style={vertical?{top:percent(Math.min(from,1240))}:{left:percent(Math.min(from,940)),right:'2px'}}>
+  return <button className="schedule-item" onClick={()=>open(job)} aria-label={job.venue+' '+range}>
+    <span className="job-label" style={vertical?{top:'min('+percent(from)+', 100% - 52px)'}:{left:percent(Math.min(from,940)),right:'2px'}}>
       <MapPin size={13}/><b>{job.venue}</b><small>{range}</small>
     </span>
     <span className="bars">
-      <PhaseBar parts={parts} max={1440} vertical={vertical} confirmed={job.confirmed} captions/>
+      <PhaseBar parts={parts} max={1440} vertical={vertical} captions/>
     </span>
   </button>
 }
@@ -48,6 +50,7 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
       const end=(Date.parse(j.end+'Z')-Date.parse(j.start+'Z'))/60000
       const time=(stamp:string)=>(dayOf(stamp)!==dayOf(j.start)?numberOf(dayOf(stamp))+' · ':'')+timeOf(stamp)
       const duty=draft?.id===j.id?draft.duty:undefined
+      const totals=summary(j)
       return <article className="day-job" key={j.id}>
         <div className="day-title"><button onClick={()=>onOpen(j)}><b>{j.venue}</b> <ChevronRight size={17}/></button><span>{j.address}</span>
         {!j.confirmed&&end>0&&!duty&&<button className="btn" onClick={()=>{setError('');setDraft({...j,duty:j.duty??{start:j.start,end:j.end}})}}>{j.duty?'Изменить дежурство':'+ Дежурство'}</button>}</div>
@@ -62,8 +65,12 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
               setError('');setDraft({...j,duty:{...duty,[field]:offset(j.start,val)}})
             }}/></label>
         })}<button className="btn" onClick={()=>setDraft(undefined)}>Отмена</button><button className="btn primary" disabled={saving} onClick={save}>Готово</button>{error&&<span role="alert">{error}</span>}</div>}
-        <div className={'phase-list'+(j.confirmed?' is-final':'')}>{phases(j).map(({phase,start,end,reserveFor},i)=><div key={i}><i className={'phase-'+phase} data-reserve-for={reserveFor}/>{labels[phase]}<strong>{time(start)} – {time(end)}</strong></div>)}</div>
-        <div className="day-total">Монтаж · {summary(j).setup}　 Демонтаж · {summary(j).teardown}　 Дежурство · {summary(j).duty}</div>
+        <div className="phase-list">{phases(j).map(({phase,start,end},i)=><div key={i}><i className={'phase-'+phase}/>{labels[phase]}<strong>{time(start)} – {time(end)}</strong></div>)}</div>
+        <div className="day-total">
+          {joinsSetup(j)&&<span>Монтаж · {totals.setup}</span>}
+          {joinsTeardown(j)&&<span>Демонтаж · {totals.teardown}</span>}
+          {j.duty&&<span>Дежурство · {totals.duty}</span>}
+        </div>
       </article>
     })}</div>
 }
@@ -73,7 +80,7 @@ function MiniJob({job,day}:{job:Job;day:Day}){
   const last=Math.max(first,...parts.map(p=>p.to))
   const scaled=parts.map(p=>({...p,from:p.from-first,to:p.to-first}))
   return <div className="mini-job"><span>{job.venue}</span>
-    <div><PhaseBar parts={scaled} max={last-first} confirmed={job.confirmed}/></div>
+    <div><PhaseBar parts={scaled} max={last-first}/></div>
   </div>
 }
 function Month({anchor,today,jobs,openDay}:{anchor:string;today:Day;jobs:Job[];openDay:(day:Day)=>void}){
@@ -92,18 +99,22 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
   const [selected,setAnchor]=useState<Day|undefined>(initialDay)
   const anchor=selected??(view==='week'?startOfWeek(jobs,today):today)
   const [clock,setClock]=useState(()=>minskNow())
-  const dateInput=useRef<HTMLInputElement>(null)
+  const [vertical,setVertical]=useState(false)
   const strip=useRef<HTMLDivElement>(null)
   const month=view==='month'||view==='columns'
+  const byColumn=month?view==='columns':vertical
+  const orientationLabel=vertical?'Дни строками':'Дни столбцами'
   const dates=month?days(monthStart(anchor),numberOf(addDays(shiftMonth(anchor,1),-1))):days(anchor,view==='week'?7:1)
   const title=month?dateOf(anchor).toLocaleDateString('ru',{month:'long'})+' '+anchor.slice(0,4):rangeLabel(anchor,dates.length)
+  const shortTitle=month?anchor.slice(5,7)+'.'+anchor.slice(0,4):view==='day'?dayMonth(anchor)+'.'+anchor.slice(0,4)
+    :dayMonth(anchor)+'–'+dayMonth(dates.at(-1)!)
   useEffect(()=>{const t=setInterval(()=>setClock(minskNow()),30000);return ()=>clearInterval(t)},[])
   useEffect(()=>{
-    if(view!=='columns'||!strip.current)return
+    if(!strip.current)return
     const columns=strip.current.querySelectorAll<HTMLElement>('.column')
-    const target=columns[numberOf(anchor)-1]
+    const target=columns[view==='columns'?numberOf(anchor)-1:0]
     if(target)strip.current.scrollLeft=target.offsetLeft-columns[0].offsetLeft
-  },[view,anchor])
+  },[view,anchor,byColumn])
   function move(n:number){
     if(!month){setAnchor(addDays(anchor,n*dates.length));return}
     const first=shiftMonth(anchor,n),last=numberOf(addDays(shiftMonth(first,1),-1))
@@ -116,9 +127,12 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
         <button className="icon-btn" onClick={()=>move(-1)} aria-label="Назад по календарю"><ChevronLeft/></button>
         <button className="icon-btn" onClick={()=>move(1)} aria-label="Вперёд по календарю"><ChevronRight/></button>
       </div>
-      <button className="range-title" onClick={()=>{const el=dateInput.current;if(!el)return;try{el.showPicker()}catch{el.focus();el.click()}}}>{title}<CalendarDays/></button>
-      <input type="date" className="jump-date" ref={dateInput} aria-label="Перейти к дате" value={anchor} onChange={e=>e.target.value&&setAnchor(e.target.value)}/>
+      <SingleDay className="range-title" label="Перейти к дате" value={anchor} onChange={setAnchor}>
+        <span>{title}</span><span className="short-title">{shortTitle}</span><ChevronDown/>
+      </SingleDay>
       <button className="btn today-btn" onClick={()=>setAnchor(view==='week'?startOfWeek(jobs,today):today)}>Сегодня</button>
+      {!month&&<button className="icon-btn direction-btn" onClick={()=>setVertical(!vertical)}
+        title={orientationLabel} aria-label={orientationLabel}>{vertical?<Rows3/>:<Columns3/>}</button>}
       <div className="view-tabs">
         <button aria-pressed={view==='day'} onClick={()=>openDay(anchor)}>День</button>
         <button aria-pressed={view==='week'} onClick={()=>{setAnchor(anchor);setView('week')}}>7 дней</button>
@@ -128,15 +142,19 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
         <button aria-pressed={view==='month'} aria-label="Сетка" onClick={()=>setView('month')}><Grid2X2/></button>
         <button aria-pressed={view==='columns'} aria-label="Столбцы" onClick={()=>setView('columns')}><Columns3/></button></div>}
     </div>
-    <section className={'board '+view}>
-    {view==='month'?<Month {...{anchor,today,jobs,openDay}}/>:view==='columns'?
+    <section className={'board '+view+(byColumn?' by-column':'')}>
+    {view==='month'?<Month {...{anchor,today,jobs,openDay}}/>:byColumn?
       <div className="column-scroll" ref={strip}>
         <div className="vertical-axis"><div/>{ticks.map(h=><span key={h}>{pad(h)}:00</span>)}</div>
         {dates.map(d=>{
           const rows=inDay(jobs,d)
-          return <div className="column" key={d} style={{width:144*Math.max(1,rows.length)}}>
+          const lanes=Math.max(1,rows.length)
+          return <div className={'column'+(weekDay(d)==='Пн'?' monday':'')} key={d}
+            style={{minWidth:month?1+144*lanes:'calc(var(--lane) * '+lanes+' + 1px)'}}>
             <button className={d===today?'is-today':''} onClick={()=>openDay(d)}>{weekDay(d)} {numberOf(d)}</button>
-            <div>{rows.map(j=><Timeline key={j.id} job={j} day={d} open={onOpen} vertical/>)}</div>
+            <div>{rows.map(j=><Timeline key={j.id} job={j} day={d} open={onOpen} vertical/>)}
+              {d===today&&dayOf(clock)===today&&<span className="now" style={{top:percent(minute(clock))}}/>}
+            </div>
           </div>
         })}
       </div>:

@@ -1,6 +1,7 @@
 import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js'
 import { milestones, type Job } from './model.ts'
 import { validate } from './domain.ts'
+import { minskNow } from './time.ts'
 import { sessionStorageForAuth } from './sessionStorage.ts'
 
 const url = import.meta.env?.VITE_SUPABASE_URL?.trim()
@@ -83,9 +84,16 @@ function comparable(value: unknown): string {
   })
 }
 
-function lockedFields(job: Job): string {
-  const { paidOn, paymentChange, earnings, previousEarnings, originalPlan, ...work } = job
-  return comparable(work)
+// In live mode the database appends the revision under the row lock.
+function demoRevision(job: Job, current?: Job): Job {
+  if (!current) return job
+  const changes: Record<string,[unknown,unknown]> = {}
+  for (const key of new Set([...Object.keys(current),...Object.keys(job)] as (keyof Job)[])) {
+    if (['history','previousEarnings','paymentChange','originalPlan'].includes(key)) continue
+    if (comparable(current[key]) !== comparable(job[key])) changes[key] = [current[key] ?? null,job[key] ?? null]
+  }
+  return Object.keys(changes).length
+    ? {...job,history:[...current.history??[],{at:minskNow(),changes}]} : job
 }
 
 function checkUpdate(job: Job, current?: Job) {
@@ -102,13 +110,13 @@ function checkUpdate(job: Job, current?: Job) {
   if (job.previousEarnings !== previous) {
     throw new Error('Предыдущая сумма не совпадает с сохранённой')
   }
-  if (current?.confirmed && lockedFields(job) !== lockedFields(current)) {
-    throw new Error('Завершённую работу нельзя редактировать')
+  if (comparable(current?.history) !== comparable(job.history)) {
+    throw new Error('Работа уже изменилась. Обновите страницу.')
   }
 }
 
-export async function save(jobs: Job[]): Promise<void> {
-  if (!jobs.length) return
+export async function save(jobs: Job[]): Promise<Job[]> {
+  if (!jobs.length) return []
   for (const job of jobs) {
     const issue = validate(job)
     if (issue) throw new Error(issue)
@@ -116,14 +124,17 @@ export async function save(jobs: Job[]): Promise<void> {
   if (!configured) {
     if (!memory) throw new Error('Сначала загрузите работы')
     for (const job of jobs) checkUpdate(job, memory.get(job.id))
-    for (const job of jobs) memory.set(job.id, structuredClone(job))
-    return
+    const rows = jobs.map(job => demoRevision(job,memory!.get(job.id)))
+    for (const job of rows) memory.set(job.id, structuredClone(job))
+    return rows
   }
   // PostgREST performs the entire batch in a single transaction.
   const rows = jobs.map(job => ({ id: job.id, payload: job }))
   const db = await database()
-  const { error } = await db.from('partyfon_jobs').upsert(rows, { onConflict: 'id' })
-  if (error) throw new Error('Не удалось сохранить изменения. Проверьте подключение и доступ')
+  const { data, error } = await db.from('partyfon_jobs').upsert(rows, { onConflict: 'id' }).select('payload')
+  if (error?.code === '40001') throw new Error('Работа уже изменилась. Обновите страницу.')
+  if (error || data.length !== jobs.length) throw new Error('Не удалось сохранить изменения. Проверьте подключение и доступ')
+  return data.map(row => row.payload as Job)
 }
 
 export async function logout(): Promise<void> {

@@ -8,18 +8,8 @@
   --phase-back:color-mix(in srgb,var(--back-ink) 48%,white);
   --phase-wait:color-mix(in srgb,var(--wait-ink) 22%,white);
   --phase-show:color-mix(in srgb,var(--show-ink) 48%,white);
-  --phase-buffer:color-mix(in srgb,var(--phase-setup) 58%,white);
-  --phase-back-buffer:color-mix(in srgb,var(--phase-back) 58%,white);
 }
-.phase-bar.is-final,.phase-list.is-final{
-  --phase-load:color-mix(in srgb,var(--load-ink) 88%,white);
-  --phase-setup:var(--setup-ink);
-  --phase-back:color-mix(in srgb,var(--back-ink) 88%,white);
-  --phase-wait:color-mix(in srgb,var(--wait-ink) 88%,white);
-  --phase-show:color-mix(in srgb,var(--show-ink) 88%,white);
-}
-.phase-load{--tone:var(--phase-load)}.phase-setup{--tone:var(--phase-setup)}.phase-buffer{--tone:var(--phase-buffer)}
-.phase-buffer[data-reserve-for=back]{--tone:var(--phase-back-buffer)}
+.phase-load{--tone:var(--phase-load)}.phase-setup{--tone:var(--phase-setup)}
 .phase-wait{--tone:var(--phase-wait)}.phase-show{--tone:var(--phase-show)}.phase-back{--tone:var(--phase-back)}
 .phase-tear{--tone:var(--phase-tear)}.phase-duty{--tone:var(--phase-duty)}
 .phase-bar{display:block;position:absolute;inset:0;pointer-events:none}

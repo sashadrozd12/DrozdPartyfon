@@ -70,7 +70,7 @@
 .ed-import-actions { justify-content: space-between; }
 .ed-location, .ed-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .ed-main { grid-column: 1 / -1; }
-.ed-main h3 { border-top: 1px solid var(--line); padding-top: 15px; }
+.ed-main h3 { color:var(--ink); }
 .ed-info .ed-description textarea { height: 236px; min-height: 120px; }
 .ed-secondary summary { width: fit-content; max-width: 100%; }
 .ed label {
@@ -108,14 +108,30 @@
 .ed summary svg:last-child { margin-left: auto; }
 .ed details[open] summary svg:last-child { transform: rotate(180deg); }
 .ed details textarea { margin-top: 10px; }
-.ed-staff { color: var(--accent); font-size: 13px; }
-.ed-staff summary { padding: 9px 12px; background: var(--tint); border-radius: 9px; }
-.ed-staff small:not(:empty) { display: block; margin-top: 6px; font-size: 12px; }
-.ed-facts { grid-column: 1 / -1; }
+.ed-facts { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
+.ed-facts>div { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; flex:1; min-width:min(100%,440px); }
+.ed-facts button { background:var(--bg); color:var(--muted); font-weight:600; border-radius:10px; min-height:40px; }
+.ed-facts button[aria-checked=true] { background:var(--accent); color:var(--on-accent); }
+.ed-read .ed-panel,.ed-actions { border:0; border-radius:16px; padding:18px; gap:14px; }
+.ed-read p,.ed-history article span { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; line-height:1.5; }
+.ed-read dl,.ed-read dd { margin:0; }
+.ed-read dl>div,.ed-times>div,.ed-history article>div { display:flex; gap:8px; align-items:baseline; padding:8px 0; flex-wrap:wrap; overflow-wrap:anywhere; }
+.ed-read dt,.ed-times span,.ed-history time { color:var(--muted); font-size:13px; }
+.ed-read dd,.ed-times b { font-weight:600; margin-left:auto; }
+.ed-times { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr)); gap:0 28px; }
+.ed-times i { background:var(--tone); width:10px; height:10px; border-radius:50%; }
+.ed-times b { font-size:13px; }
+.ed-history article { padding:11px 0; border-top:1px solid var(--line); }
+.ed-history summary { color:var(--accent); }
+.ed-history article span { flex:1 1 260px; }
+.ed-actions { grid-column:1/-1; }
+.ed-actions .btn { justify-self:start; background:var(--tint); color:var(--accent); }
+.ed-vol .ed-figures:first-of-type { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.ed-read .ed-row { overflow-wrap:anywhere; }
+@container (width < 560px) { .ed-facts>div { grid-template-columns:repeat(2,1fr); } }
+@media(pointer:coarse){ .ed-facts button { min-height:44px; } }
 .ed-row { flex-wrap: wrap; }
 .ed-row h3 { margin-right: auto; }
-.ed-toggle { background: var(--tint); color: var(--accent); }
-.ed-toggle[aria-expanded=true] svg { transform: rotate(45deg); }
 .ed-totals, .ed-state { color: var(--muted); font-size: 13px; font-weight: 600; }
 .ed-totals { gap: 8px; }
 .ed-totals span { background: var(--bg); padding: 7px 12px; border-radius: 9px; }
@@ -129,7 +145,6 @@
 .ed-interval .icon-btn { margin-left: auto; color: var(--muted); }
 .ed-interval .icon-btn:hover { color: var(--danger); }
 .ed .btn:disabled { opacity: .5; cursor: default; }
-.ed-add { gap: 8px; justify-content: flex-end; }
 @container (max-width: 1000px) or (max-height: 520px) {
   .ed-header { padding: 6px 12px; gap: 8px; }
   .ed h2 { font-size: 16px; }
@@ -138,7 +153,7 @@
   .ed-panel, .ed-import { padding: 12px; gap: 10px; border-radius: 13px; }
   .ed-layout label { gap: 3px; font-size: 11px; }
   .ed-location, .ed-figures { gap: 8px; }
-  .ed-main h3 { padding-top: 9px; }
+  .ed-facts { font-size:13px; gap:8px; }
   .ed-info .ed-description textarea { height: 183px; }
   .ed input { height: 36px; font-size: 13px; padding: 5px 7px; }
   .ed-import { width: calc(100% - 24px); margin: 10px auto; }
@@ -148,7 +163,7 @@
 }
 @container (max-width: 700px) {
   .ed-layout { display: flex; flex-direction: column; align-items: stretch; }
-  .ed-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ed-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 550px) {
   .ed-state,.ed-header .btn svg { display:none }

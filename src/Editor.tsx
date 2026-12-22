@@ -1,89 +1,96 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, ClipboardPaste, NotebookPen, Plus, Trash2 } from 'lucide-react'
-import { milestones, type Job, type Mark, type Span } from './model.ts'
-import { summary, validate, duration, stateNames, status, findDuplicate, plannedAssembly, plannedTeardown, finalize } from './domain.ts'
+import { joinsSetup, joinsTeardown, milestones, type Job, type Mark, type Span } from './model.ts'
+import { summary, showEvent, validate, duration, stateNames, status, findDuplicate, plannedAssembly, plannedTeardown, finalize } from './domain.ts'
 import { minskToday } from './time.ts'
-import { parseJob, parseStaff } from './parse.ts'
+import { parseJob } from './parse.ts'
+import { StaffList, StaffStep } from './Staff.tsx'
+import { History, JobDetails } from './JobDetails.tsx'
+import { Payment } from './Payment.tsx'
 import { phases, type Block } from './timeline.ts'
 import { TimeLabel, TimeTrack, type TrackPoint } from './TimeTrack.tsx'
 import './editor.css'
 
-const mainMarks = ['load', 'ready', 'start', 'end', 'unload'] as const
-type MainMark = typeof mainMarks[number]
+type MainMark = 'load'|'ready'|'start'|'end'|'tearStart'|'unload'
 type TrackMark = MainMark | Mark
 const labels: Record<Mark | MainMark, string> = {
   load: 'Загрузка на складе', setup: 'Старт монтажа', ready: 'Готовность',
-  start: 'Начало ивента', end: 'Конец ивента', warehouse: 'Прибытие на склад', unload: 'Конец выгрузки',
+  start: 'Начало ивента', end: 'Конец ивента', warehouse: 'Прибытие на склад', unload: 'Конец выгрузки', tearStart: 'Начало демонтажа',
 }
 const metrics = [
-  ['mass', 'Масса, кг'], ['power', 'Мощность, Вт'], ['volume', 'Объём, м³'], ['crew', 'Сотрудники'],
+  ['mass', 'Масса, кг'], ['power', 'Мощность, Вт'], ['volume', 'Объём, м³'],
 ] as const
 const blank = (): Span => ({ start: '', end: '' })
 const day = (value: string) => value.slice(0, 10).split('-').reverse().join('.')
 
 type Props = { job?: Job; jobs: Job[]; onSave: (job: Job) => Promise<void>; onClose: () => void }
 
-function Schedule({ data, blocks, unload, change }: {
-  data: Job; blocks: Block[]; unload: string; change: (key: TrackMark, value: string) => void
+function Schedule({ data, blocks, change }: {
+  data: Job; blocks: Block[]; change: (key: TrackMark, value: string) => void
 }) {
-  const values = { ...data, unload }
+  const tear = data.teardown ?? plannedTeardown(data)
+  const first = data.assembly[0] ?? plannedAssembly(data)
   const fallback = !data.load && !!data.setup
-  const points: TrackPoint[] = mainMarks
-    .filter(mark => mark !== 'unload' || data.participation !== 'setup')
-    .map(mark => {
-      const id = mark === 'load' && fallback ? 'setup' : mark
-      return {
-        id, label: labels[id], value: values[id],
-        min: id === 'ready' ? data.setup : id === 'unload' ? data.teardown?.start : undefined,
-        max: id === 'load' ? data.setup : undefined,
-        hint: id === 'unload' && !data.teardown && unload ? 'Прогноз' : undefined,
-      }
-    })
-  const secondary: Mark[] = [fallback ? 'load' : 'setup', 'warehouse']
+  const points: TrackPoint[] = []
+  const secondary: Mark[] = []
+  function mark(id:TrackMark,value:string,limits:Partial<TrackPoint>={}){
+    points.push({id,label:labels[id],value,...limits})
+  }
+  if(joinsSetup(data)){
+    mark(fallback?'setup':'load',first.start,{max:fallback?undefined:data.setup})
+    mark('ready',first.end,{min:data.setup})
+    secondary.push(fallback?'load':'setup')
+  }
+  if(showEvent(data)){
+    mark('start',data.start)
+    mark('end',data.end)
+  }
+  if(joinsTeardown(data)){
+    mark('tearStart',tear.start)
+    mark('unload',tear.end,{hint:!data.teardown && tear.end?'Прогноз':undefined})
+    secondary.push('warehouse')
+  }
   return <>
-    <TimeTrack points={points} blocks={blocks} locked={data.confirmed}
+    <TimeTrack points={points} blocks={blocks} locked={false}
       onChange={(id,value) => change(id as TrackMark,value)}/>
-    <details className="ed-secondary">
-      <summary>{labels[secondary[0]]} и прибытие на склад <ChevronDown size={16}/></summary>
+    {!!secondary.length && <details className="ed-secondary">
+      <summary>{secondary.map(id=>labels[id]).join(' · ')} <ChevronDown size={16}/></summary>
       <div className="ed-location">
         {secondary.map(id => <TimeLabel key={id} point={{id,label:labels[id],value:data[id]}}
-          locked={data.confirmed} onChange={value => change(id,value)}/>)}
+          locked={false} onChange={value => change(id,value)}/>)}
       </div>
-    </details>
+    </details>}
   </>
 }
 
-type IntervalKind = 'setup' | 'extra' | 'teardown' | 'duty'
-const titles = { setup:'Монтаж', extra:'Домонтаж', teardown:'Демонтаж', duty:'Дежурство' }
-function Interval({ data, kind, span, change, remove, estimate, blocks }: {
+type IntervalKind = 'extra' | 'duty'
+const titles = { extra:'Домонтаж', duty:'Дежурство' }
+function Interval({ data, kind, span, change, remove, blocks }: {
   data: Job; kind: IntervalKind; span: Span; change: (value: Span) => void
-  remove?: () => void; estimate?: string; blocks: Block[]
+  remove?: () => void; blocks: Block[]
 }) {
   const title = titles[kind]
   const mins = duration(span.start, span.end)
   const parts = [mins >= 60 && Math.floor(mins / 60) + ' ч', mins % 60 > 0 && mins % 60 + ' мин']
   const range = kind === 'duty' ? {start:data.start, end:data.end}
-    : kind === 'teardown' ? plannedTeardown(data)
     : kind === 'extra' && data.ready && data.ready < data.start ? {start:data.ready, end:data.start}
     : plannedAssembly(data)
   const points = (['start','end'] as const).map(id => ({
     id, value:span[id], label:title + (id === 'start' ? ', начало' : ', окончание'),
-    short:id === 'start' ? 'Начало' : kind === 'teardown' ? 'Конец выгрузки' : 'Окончание',
+    short:id === 'start' ? 'Начало' : 'Окончание',
     min:kind === 'duty' ? data.start : undefined, max:kind === 'duty' ? data.end : undefined,
   }))
   const colors = blocks.filter(b => {
     if (kind === 'duty') return b.phase === 'duty'
-    if (kind === 'teardown') return b.phase === 'tear' || b.phase === 'back' || b.reserveFor === 'back'
-    if (b.phase === 'buffer') return kind === 'setup' && b.reserveFor === 'setup'
     return (b.phase === 'setup' || b.phase === 'load') && b.start >= span.start && b.end <= span.end
   })
   return <div className="ed-interval" data-kind={kind}>
     <div className="ed-row">
       <strong>{title}</strong>
-      {mins > 0 && <small>{estimate && estimate+' · '}{parts.filter(Boolean).join(' ')}</small>}
+      {mins > 0 && <small>{parts.filter(Boolean).join(' ')}</small>}
       {remove && <button className="icon-btn" type="button" aria-label={'Убрать ' + title} onClick={remove}><Trash2 size={16}/></button>}
     </div>
-    <TimeTrack compact points={points} range={range} blocks={colors} locked={data.confirmed}
+    <TimeTrack compact points={points} range={range} blocks={colors} locked={false}
       onChange={(id,value) => change({...span, [id]:value})}/>
   </div>
 }
@@ -93,7 +100,7 @@ function Import({ open, onClose }: { open: (job: Job) => void; onClose: () => vo
   return <section className="ed">
     <header className="ed-header">
       <button className="icon-btn" onClick={onClose} aria-label="Назад"><ArrowLeft size={20}/></button>
-      <h2>Добавление работы</h2>
+      <h2>Добавление работы · 1 из 2</h2>
     </header>
     <div className="ed-scroll">
       <div className="ed-import">
@@ -114,27 +121,20 @@ function Import({ open, onClose }: { open: (job: Job) => void; onClose: () => vo
   </section>
 }
 
-function StaffImport({ apply }: { apply: (crew: string) => void }) {
-  const [message,setMessage] = useState('')
-  function read(text: string) {
-    const { crew } = parseStaff(text)
-    if (!crew) {
-      setMessage('Сотрудники не распознаны. Скопируйте строки вместе с ролями.')
-      return
-    }
-    apply(crew)
-    setMessage('Распознано сотрудников · ' + crew)
-  }
-  return <details className="ed-staff">
-    <summary><ClipboardPaste size={16}/>Вставить персонал<ChevronDown size={16}/></summary>
-    <textarea rows={2} aria-label="Таблица сотрудников" placeholder="Вставьте список из CRM с ролями сотрудников"
-      onPaste={event => {
-        const table = event.clipboardData.getData('text/plain')
-        if (table) { event.preventDefault(); read(table) }
-      }}
-      value="" onChange={event => read(event.target.value)}/>
-    <small role="status">{message}</small>
-  </details>
+function Participation({job,patch}:{job:Job;patch:(changes:Partial<Job>)=>void}){
+  const setup=joinsSetup(job), tear=joinsTeardown(job)
+  const choice=(a:boolean,b:boolean)=>patch({participation:a?(b?'both':'setup'):(b?'teardown':'none')})
+  const options:[string,boolean,()=>void][]=[
+    ['Монтаж',setup,()=>choice(!setup,tear)],
+    ['Демонтаж',tear,()=>choice(setup,!tear)],
+    ['Дежурство',!!job.duty,()=>patch({duty:job.duty?undefined:{start:job.start,end:job.end}})],
+    ['Водитель',!!job.driver,()=>patch({driver:!job.driver})],
+  ]
+  return <section className="ed-facts">
+    <h3>Личное участие</h3>
+    <div>{options.map(([name,active,toggle])=>
+      <button key={name} type="button" role="checkbox" aria-checked={active} onClick={toggle}>{name}</button>)}</div>
+  </section>
 }
 
 export default function Editor({ job, jobs, onSave, onClose }: Props) {
@@ -142,19 +142,20 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [duplicate, setDuplicate] = useState<{ match: Job; confirm: boolean }>()
-  const [adding, setAdding] = useState(false)
-  if (!draft) return <Import open={setDraft} onClose={onClose}/>
+  const [imported,setImported] = useState<Job>()
+  const [editing,setEditing] = useState(!job?.confirmed)
+  const [paying,setPaying] = useState(false)
+  if (!draft) return imported
+    ? <StaffStep job={imported} onBack={()=>setImported(undefined)} onNext={setDraft}/>
+    : <Import open={setImported} onClose={onClose}/>
   const data = draft
-  const locked = data.confirmed
   const totals = summary(data)
   const blocks = phases(data)
-  const hasSetup = data.participation !== 'teardown'
-  const hasTeardown = data.participation !== 'setup'
+  const hasSetup = joinsSetup(data)
+  const hasTeardown = joinsTeardown(data)
   // Derived spans are for display. Only a personal edit or confirmation
   // materializes them, so an ordinary save keeps the forecast responsive.
   const assembly = data.assembly.length ? data.assembly : [plannedAssembly(data)]
-  const teardown = data.teardown ?? plannedTeardown(data)
-  const unload = hasTeardown ? teardown.end : ''
   const state = job ? stateNames[status(job, minskToday())] + (job.paidOn ? ' · ' + day(job.paidOn) : '') : ''
   function patch(changes: Partial<Job>) {
     setError('')
@@ -162,14 +163,18 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
     setDraft({ ...data, ...changes })
   }
   function changeMark(mark: TrackMark, value: string) {
-    if (mark === 'unload') {
-      patch({teardown: {start: data.teardown?.start ?? data.end, end: value}})
+    if (mark === 'unload' || mark === 'tearStart') {
+      const current=data.teardown??plannedTeardown(data)
+      patch({teardown:{...current,[mark==='unload'?'end':'start']:value}})
       return
     }
     const changes: Partial<Job> = { [mark]: value }
     if (data.assembly.length && (mark === 'load' || mark === 'ready' || (mark === 'setup' && !data.load))) {
       const field = mark === 'ready' ? 'end' : 'start'
       changes.assembly = [{...data.assembly[0], [field]: value}, ...data.assembly.slice(1)]
+    }
+    if (data.duty && (mark==='start'||mark==='end') && (!data.duty[mark] || data.duty[mark]===data[mark])) {
+      changes.duty={...data.duty,[mark]:value}
     }
     if (mark === 'end' && data.teardown && data.teardown.start === data.end) {
       changes.teardown = {...data.teardown, start: value}
@@ -178,17 +183,13 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
   }
   async function save(confirm: boolean, acceptDuplicate = false) {
     if (busy) return
-    let updated: Job = locked && job
-      ? { ...job, earnings: data.earnings.trim() }
-      : { ...data, venue: data.venue.trim(), address: data.address.trim(), earnings: data.earnings.trim() }
-    if (!locked) {
-      if (updated.participation === 'setup') delete updated.teardown
-      if (updated.participation === 'teardown') updated.assembly = []
-      if (confirm) updated = finalize(updated)
-    }
+    let updated: Job = { ...data, venue:data.venue.trim(), address:data.address.trim(), earnings:data.earnings.trim() }
+    if (!hasTeardown) delete updated.teardown
+    if (!hasSetup) updated.assembly = []
+    if (confirm || updated.confirmed) updated = finalize(updated)
     const reason = validate(updated)
     if (reason) { setError(reason); return }
-    if (!locked && !acceptDuplicate && (!job || job.venue !== updated.venue || milestones.some(m => job[m] !== updated[m]))) {
+    if (!acceptDuplicate && (!job || job.venue !== updated.venue || milestones.some(m => job[m] !== updated[m]))) {
       const match = findDuplicate(updated, jobs)
       if (match) { setDuplicate({ match, confirm }); return }
     }
@@ -198,95 +199,72 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
     catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сохранить работу') }
     finally { setBusy(false) }
   }
-  function add(changes: Partial<Job>) {
-    setAdding(false)
-    patch(changes)
-  }
-  function removeSetup(index: number) {
-    const remaining = assembly.filter((_,i) => i !== index)
-    patch({assembly: remaining, participation: remaining.length ? data.participation : 'teardown'})
-  }
 
   return <section className="ed">
     <header className="ed-header">
       <button className="icon-btn" disabled={busy} onClick={onClose} aria-label="Назад"><ArrowLeft size={20}/></button>
       <h2>{job ? job.venue : 'Новая работа'}</h2>
       {state && <span className="ed-state">{state}</span>}
-      {!locked && job && <button className="btn" disabled={busy || !!duplicate} onClick={() => save(true)}><CheckCheck size={17}/>Завершить</button>}
-      {(!locked || data.earnings.trim() !== job?.earnings) &&
-        <button className="btn primary" disabled={busy || !!duplicate} onClick={() => save(locked)}><Check size={17}/>{busy ? 'Сохранение…' : 'Готово'}</button>}
+      {editing && !data.confirmed && job && <button className="btn" disabled={busy || !!duplicate} onClick={() => save(true)}><CheckCheck size={17}/>Завершить</button>}
+      {editing && <button className="btn primary" disabled={busy || !!duplicate} onClick={() => save(false)}>{busy ? 'Сохранение…' : 'Готово'}</button>}
+      {!editing && <button className="btn primary" onClick={()=>setPaying(true)}>{data.paidOn?'Изменить оплату':'Внести оплату'}</button>}
     </header>
+    {paying && <Payment jobs={[data]} today={minskToday()} onSave={rows=>onSave(rows[0])} onClose={()=>setPaying(false)}/>}
+    {!editing && <JobDetails job={data} onEdit={()=>setEditing(true)}/>}
     {error && <div role="alert" className="ed-error">{error}</div>}
     {duplicate && <div className="ed-row ed-duplicate" role="alert">
       <span>Возможный дубль · {duplicate.match.venue} · {day(data.start && duplicate.match.start ? duplicate.match.start : duplicate.match.load)}</span>
       <button className="btn" onClick={() => setDuplicate(undefined)}>Вернуться</button>
       <button className="btn primary" onClick={() => save(duplicate.confirm, true)}>Сохранить всё равно</button>
     </div>}
-    <div className="ed-scroll">
+    {editing && <div className="ed-scroll">
       <fieldset className="ed-layout" disabled={busy || !!duplicate}>
         <fieldset className="ed-panel ed-main">
           <div className="ed-location">
-            <label>Площадка<input readOnly={locked} value={data.venue} onChange={e => patch({venue:e.target.value})} placeholder="Название"/></label>
-            <label>Адрес<input readOnly={locked} value={data.address} onChange={e => patch({address:e.target.value})} placeholder="Улица, дом"/></label>
+            <label>Площадка<input value={data.venue} onChange={e => patch({venue:e.target.value})} placeholder="Название"/></label>
+            <label>Адрес<input value={data.address} onChange={e => patch({address:e.target.value})} placeholder="Улица, дом"/></label>
           </div>
-          <h3>Расписание</h3>
-          <Schedule data={data} blocks={blocks} unload={unload} change={changeMark}/>
+          <Participation job={data} patch={patch}/>
+          <div className="ed-row ed-totals">
+            <h3>Расписание</h3>
+            {hasSetup && <span>Монтаж <b>{totals.setup}</b></span>}
+            {hasTeardown && <span>Демонтаж <b>{totals.teardown}</b></span>}
+            {data.duty && <span>Дежурство <b>{totals.duty}</b></span>}
+            {hasSetup && <button className="btn" onClick={()=>patch({assembly:[...assembly,blank()]})}><Plus/>Домонтаж</button>}
+          </div>
+          <Schedule data={data} blocks={blocks} change={changeMark}/>
+          {hasSetup && assembly.slice(1).map((span,i)=>
+            <Interval key={i} data={data} blocks={blocks} kind="extra" span={span}
+              change={value=>patch({assembly:assembly.map((s,k)=>k===i+1?value:s)})}
+              remove={()=>patch({assembly:assembly.filter((_,k)=>k!==i+1)})}/>)}
+          {data.duty && <Interval data={data} blocks={blocks} kind="duty" span={data.duty} change={duty=>patch({duty})}/>}
         </fieldset>
         <section className="ed-panel ed-info">
           <label className="ed-description">Описание
-            <textarea readOnly={locked} aria-label="Описание" value={data.description ?? ''} rows={4} onChange={e => patch({description:e.target.value})}/>
+            <textarea aria-label="Описание" value={data.description ?? ''} rows={4} onChange={e => patch({description:e.target.value})}/>
           </label>
           <details>
             <summary><NotebookPen size={16}/> Заметка <ChevronDown size={16}/></summary>
-            <textarea readOnly={locked} aria-label="Заметка" rows={3} value={data.note} onChange={e => patch({note:e.target.value})}/>
+            <textarea aria-label="Заметка" rows={3} value={data.note} onChange={e => patch({note:e.target.value})}/>
           </details>
         </section>
         <section className="ed-panel ed-vol">
           <h3>Объём работы</h3>
           <div className="ed-figures">
             {metrics.map(([key, title]) => <label key={key}>{title}
-              <input disabled={locked} inputMode={key === 'crew' ? 'numeric' : 'decimal'} placeholder="—" value={data[key]}
+              <input inputMode="decimal" placeholder="—" value={data[key]}
                 onChange={e => patch({ [key]: e.target.value })}/></label>)}
           </div>
-          {!locked && <StaffImport apply={crew => patch({crew})}/>}
+          <StaffList job={data} onChange={patch}/>
           <div className="ed-figures">
-            <label>Ценность проекта<input readOnly={locked} placeholder="—" value={data.projectValue ?? ''} onChange={e => patch({projectValue:e.target.value})}/></label>
-            <label>Заработок, BYN<input inputMode="decimal" placeholder="—" value={data.earnings} onChange={e => patch({earnings:e.target.value})}/></label>
+            <label>Приоритет проекта<input placeholder="—" value={data.projectValue ?? ''} onChange={e => patch({projectValue:e.target.value})}/></label>
+            <label>Цена, BYN<input inputMode="decimal" placeholder="—" value={data.earnings} onChange={e => patch({earnings:e.target.value})}/></label>
           </div>
           {data.previousEarnings !== undefined && <small className="ed-previous">Прежняя сумма · {data.previousEarnings ? data.previousEarnings + ' BYN' : 'не указана'}</small>}
           {data.paymentChange && <small>{data.paymentChange === 'cancelled' ? 'Оплата отменена' : 'Дата оплаты изменена'}</small>}
         </section>
-        <fieldset className="ed-panel ed-facts" disabled={locked}>
-          <div className="ed-row">
-            <h3>Личное участие</h3>
-            {!locked && <button className="btn ed-toggle" aria-expanded={adding}
-              onClick={() => setAdding(!adding)}><Plus size={16}/>Добавить</button>}
-          </div>
-          {adding && <div className="ed-row ed-add">
-            {hasSetup
-              ? <button className="btn" onClick={() => add({assembly:[...assembly,blank()]})}>Домонтаж</button>
-              : <button className="btn" onClick={() => add({participation:'both'})}>Монтаж</button>}
-            {!hasTeardown && <button className="btn" onClick={() => add({participation:'both'})}>Демонтаж</button>}
-            {!data.duty && <button className="btn" onClick={() => add({duty:blank()})}>Дежурство</button>}
-          </div>}
-          <div className="ed-row ed-totals">
-            {data.participation !== 'teardown' && <span>Монтаж <b>{totals.setup}</b></span>}
-            {data.participation !== 'setup' && <span>Демонтаж <b>{totals.teardown}</b></span>}
-            {data.duty && <span>Дежурство <b>{totals.duty}</b></span>}
-          </div>
-          {hasSetup && assembly.map((span,i) =>
-            <Interval key={i} data={data} blocks={blocks} kind={i ? 'extra' : 'setup'} span={span}
-              estimate={data.assembly.length ? undefined : 'План'}
-              change={value => patch({ assembly:assembly.map((prev,k) => i === k ? value : prev) })}
-              remove={locked || (!hasTeardown && assembly.length === 1) ? undefined : () => removeSetup(i)}/>)}
-          {hasTeardown &&
-            <Interval data={data} blocks={blocks} kind="teardown" span={teardown} change={value => patch({teardown:value})}
-              estimate={data.teardown ? undefined : 'Прогноз'}
-              remove={locked || !hasSetup ? undefined : () => patch({participation:'setup',teardown:undefined})}/>}
-          {data.duty && <Interval data={data} blocks={blocks} kind="duty" span={data.duty} change={value => patch({duty:value})}
-            remove={locked ? undefined : () => patch({duty:undefined})}/>}
-        </fieldset>
+        {!!data.history?.length && <section className="ed-panel ed-actions"><History job={data}/></section>}
       </fieldset>
-    </div>
+    </div>}
   </section>
 }

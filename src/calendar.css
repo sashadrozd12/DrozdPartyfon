@@ -5,9 +5,12 @@
 .cal-nav .icon-btn{height:38px;border:none;border-radius:0}
 .cal-nav .icon-btn+.icon-btn{border-left:1px solid var(--line)}
 .range-title{font-size:clamp(20px,2.1cqw,30px);font-weight:770;letter-spacing:-.04em;gap:14px;white-space:nowrap}
-.range-title::first-letter{text-transform:uppercase}
+.range-title span::first-letter{text-transform:uppercase}
+.range-title{min-width:0}
+.range-title span{overflow:hidden;text-overflow:ellipsis}
+.range-title .short-title{display:none}
+.direction-btn{color:var(--accent)}
 .range-title svg{color:var(--muted);width:19px;height:19px;opacity:.82}
-.jump-date{position:absolute;left:92px;bottom:15px;opacity:0;width:1px;height:1px;pointer-events:none}
 .view-tabs{background:color-mix(in srgb,var(--line) 68%,var(--bg));border-radius:12px;padding:4px;margin-left:auto}
 .month-tabs{margin-left:0}
 .view-tabs button{font-size:14px;font-weight:690;border-radius:9px;color:var(--muted);padding:0 20px;height:34px;white-space:nowrap}
@@ -47,18 +50,18 @@
 .phase-options{display:flex;gap:8px;margin:6px 10px 12px}
 .phase-options button{flex:1;padding:9px;font-size:13px;font-weight:700;border-radius:10px;border:1px solid var(--line)}
 .phase-options button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}
-.phase-options i{width:50px;height:14px;border-radius:4px;background:linear-gradient(90deg,var(--phase-load),var(--phase-setup) 30%,var(--phase-buffer) 47%,var(--phase-back) 78%,var(--phase-back-buffer))}
+.phase-options i{width:50px;height:14px;border-radius:4px;background:linear-gradient(90deg,var(--phase-load),var(--phase-setup) 30%,var(--phase-show) 55%,var(--phase-back))}
 .now{position:absolute;width:2px;inset-block:0;pointer-events:none;background:#ec605b;z-index:2}
 .now::before{content:'';position:absolute;left:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:inherit}
 .legend{min-height:58px;gap:clamp(12px,2.3cqw,38px);justify-content:center;flex-wrap:wrap;font-size:12px;font-weight:650;color:var(--muted);padding:10px 0}
 .legend span{gap:6px}
 .legend i,.phase-list i{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--tone);flex-shrink:0}
-.legend i.phase-buffer{background:linear-gradient(120deg,var(--phase-buffer) 50%,var(--phase-back-buffer) 50%)}
 .details-list{padding:20px;display:grid;gap:20px;justify-items:start}
 .day-job{width:100%;padding-bottom:10px}
 .day-title,.phase-list,.duty-form{gap:12px;flex-wrap:wrap}
 .day-title button:first-child{font-size:18px}
 .day-title span,.day-total{font-size:13px;color:var(--muted)}
+.day-total{gap:14px;flex-wrap:wrap}
 .day-title .btn{margin-left:auto}
 .phase-list{padding:14px 0;gap:8px}
 .phase-list>div{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;flex:auto}
@@ -74,20 +77,40 @@
 .month-grid .outside{opacity:.42}
 .mini-job{font-size:11px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-height:21px}
 .mini-job>div{position:relative;height:4px;margin-top:2px;--bar-radius:2px;--duty-height:2px}
-.column-scroll{display:flex;overflow:auto;max-height:100%;height:100%}
+.by-column{overflow:hidden}
+.day.by-column{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.day.by-column .details-list{overflow:auto;align-content:start;border-left:1px solid var(--line)}
+.column-scroll{
+  --lane:100px;--head:42px;--hours:max(360px,calc(100% - var(--head) - 12px));
+  display:flex;align-items:flex-start;overflow:auto;height:100%;min-height:0
+}
+.columns .column-scroll{--hours:max(672px,calc(100% - var(--head) - 12px))}
+.vertical-axis,.column{height:calc(var(--hours) + var(--head) + 12px)}
 .vertical-axis{flex:0 0 56px;position:sticky;left:0;background:var(--paper);z-index:4;font-size:12px;text-align:center;color:var(--muted)}
-.vertical-axis div{height:38px}
-.vertical-axis span{display:block;height:56px;background:var(--paper)}
-.column{flex:none;width:144px;border-left:1px solid var(--line)}
-.column>button{height:38px;font-weight:700;width:100%;background:var(--paper);position:sticky;top:0;z-index:3;font-size:14px}
-.column>div{height:672px;display:flex;background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:100% 56px}
+.vertical-axis div{height:var(--head);position:sticky;top:0;z-index:1;background:var(--paper)}
+.vertical-axis span{display:block;height:calc(var(--hours) / 12);line-height:1}
+.vertical-axis span:not(:first-of-type){position:relative;top:-.5em}
+.vertical-axis span:last-child{height:12px}
+.column{flex:1 0 0;border-left:1px solid var(--line)}
+.column>button{height:var(--head);font-weight:700;width:100%;background:var(--paper);position:sticky;top:0;z-index:3;font-size:14px}
+.column.monday>button{box-shadow:inset 0 4px color-mix(in srgb,var(--accent) 50%,transparent)}
+.column>div{height:var(--hours);position:relative;display:flex;background-image:linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:100% calc(100% / 12)}
+.column .now{width:100%;height:2px;bottom:auto;left:0}
 .column .schedule-item{height:100%;min-width:0}
-.column .bars{inset:0 auto 0 2px;width:18px;height:100%}
+.column .bars{inset:0 4px;height:100%}
 .column .bars{--bar-radius:4px}
-.column .job-label{flex-direction:column;align-items:start;gap:2px;height:auto;white-space:normal;left:25px;right:4px;overflow-wrap:anywhere}
-.column .job-label svg{display:none}.column .job-label small{margin:0}
+.column .job-label{z-index:1;align-items:start;flex-direction:column;gap:2px;height:auto;white-space:normal;left:11px;right:4px;
+  padding:4px;background:color-mix(in srgb,var(--paper) 86%,transparent);border-radius:4px;overflow-wrap:anywhere}
+.column .job-label svg{display:none}.column .job-label small{margin:0;white-space:nowrap;font-size:11px}
+.column .job-label b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;font-size:13px}
 @container (width < 950px) or (height < 610px){
   .calendar{--gutter:14px;--rail:68px;--pad:14px}
+  .column-scroll{--head:32px;--lane:90px;--hours:max(192px,calc(100% - var(--head) - 12px))}
+  .vertical-axis{flex-basis:44px;font-size:11px}
+  .column>button{font-size:12px}
+  .column .job-label b{font-size:11px}.column .job-label small{font-size:10px}
+  .column .job-label{left:8px;right:2px;padding:3px}
+  .column .bars{inset:0 2px}
   .cal-tools{height:52px;gap:10px}.cal-nav .icon-btn{height:30px}
   .range-title{font-size:18px;gap:8px}.range-title svg{width:15px}
   .view-tabs{border-radius:9px;padding:3px}.view-tabs button{padding:0 12px;font-size:12px;height:26px;border-radius:7px}
@@ -103,14 +126,23 @@
 @container (height < 465px){
   .cal-tools{height:43px}.axis{height:22px}
   .legend{min-height:27px;padding:2px 0}.day-row{min-height:26px}
-  .week .schedule-item{min-height:26px;--bar:clamp(15px,4.9cqh,24px);--caption:0px}
-  .week .job-label{z-index:1;height:var(--bar);top:calc(50% - 6px);transform:translateY(-50%);max-width:100%;padding:0}
-  .week .job-label svg,.week .segment span{display:none}
-  .week .job-label b{font-size:11px}
-  .week .job-label small{font-size:10px;margin-left:3px}
-  .week .bars{top:calc(50% + 1px);height:clamp(9px,3cqh,14px)}
-  .week .bars{--duty-height:3px}
+  .week .track .schedule-item{min-height:26px;--bar:clamp(15px,4.9cqh,24px);--caption:0px}
+  .week .track .job-label{z-index:1;height:var(--bar);top:calc(50% - 6px);transform:translateY(-50%);max-width:100%;padding:0}
+  .week .track .job-label svg,.week .segment span{display:none}
+  .week .track .job-label b{font-size:11px}
+  .week .track .job-label small{font-size:10px;margin-left:3px}
+  .week .track .bars{top:calc(50% + 1px);height:clamp(9px,3cqh,14px);--duty-height:3px}
 }
-@container (width < 760px){.week .job-label small{display:none}}
-@container (width < 700px){.today-btn,.range-title svg{display:none}.cal-tools{gap:5px}.range-title{font-size:15px}.view-tabs button{padding:0 8px}.legend{gap:6px}.calendar{--gutter:8px}}
+@container (width < 760px){.week .track .job-label small{display:none}}
+@container (width < 700px){.cal-tools{gap:5px}.range-title{font-size:15px;gap:4px}.view-tabs button{padding:0 8px}.legend{gap:6px}.calendar{--gutter:8px}}
+@container (width < 660px){.range-title span:first-child{display:none}.range-title .short-title{display:block}}
 @container (width < 540px){.cal-nav .icon-btn{width:25px}.range-title{font-size:13px}.view-tabs button{font-size:11px;padding:0 5px}.legend{display:none}.horizontal-grid{min-width:420px}.calendar{--rail:48px}.range-title{white-space:normal}}
+[data-compact=true] .calendar{--gutter:4px;padding-bottom:4px}
+[data-compact=true] .legend{display:none}
+[data-compact=true] .calendar .board{border-radius:10px}
+[data-compact=true] .calendar .range-title{font-size:clamp(14px,1.8cqw,20px);gap:4px}
+[data-compact=true] .calendar .axis{height:24px}
+[data-compact=true] .calendar .details-list{padding:8px;gap:8px}
+[data-compact=true] .calendar .phase-list{padding-block:8px;gap:4px}
+[data-compact=true] .calendar .phase-list>div{padding:4px 8px}
+[data-compact=true] .calendar .column-scroll{--head:32px}

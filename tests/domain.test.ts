@@ -2,8 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Job } from '../src/model.ts'
 import {
-  addDays, duration, intersects, nextPay, reserve, status, summary, validate, finalize,
-  plannedTeardown, teardownReserve, workMinutes,
+  addDays, duration, intersects, nextPay, status, summary, validate, finalize,
+  plannedTeardown, workMinutes,
 } from '../src/domain.ts'
 import { configured, init, save } from '../src/storage.ts'
 
@@ -30,20 +30,13 @@ test('duration across midnight and year boundaries preserves minutes', () => {
   assert.equal(addDays('2032-01-01', -1), '2031-12-31')
 })
 
-test('reserve uses loading, rounds down, then clips at event start', () => {
-  assert.equal(reserve(job), 420)
-  assert.equal(summary(job).setup, '18–25 ч')
-  assert.equal(summary({ ...job, setup: job.ready }).setup, '18–25 ч')
-  const short = { ...job, ready: '2031-02-01T17:00' }
-  assert.equal(summary(short).setup, '10–14 ч')
-  assert.equal(summary({ ...short, start: '2031-02-01T19:00' }).setup, '10–12 ч')
-  assert.equal(reserve({ ...short, start: '2031-02-01T18:35' }), 95)
-  assert.equal(reserve({ ...short, start: short.ready }), 0)
+test('single durations replace padded ranges', () => {
+  assert.equal(summary(job).setup,'18 ч')
+  assert.equal(summary({...job,ready:'2031-02-01T17:00'}).setup,'10 ч')
 })
 
 test('actual intervals replace the estimate and exclude breaks', () => {
   assert.equal(validate(done), '')
-  assert.equal(reserve(done), 0)
   assert.deepEqual(summary(done), { setup: '16 ч', teardown: '2,33 ч', duty: '2,5 ч' })
   assert.equal(summary({ ...job, assembly: [{ start: job.load, end: '2031-02-02T02:15' }] }).setup, '19 ч 15 мин')
 })
@@ -54,7 +47,7 @@ test('participation controls which actual hours are required to confirm', () => 
   assert.ok(validate({ ...done, teardown: undefined }))
   assert.equal(validate({ ...done, participation: 'setup', teardown: undefined }), '')
   assert.equal(validate({ ...done, participation: 'teardown', assembly: [] }), '')
-  assert.equal(summary({ ...job, participation: 'teardown' }).setup, 'Не участвовал')
+  assert.equal(summary({ ...job, participation: 'teardown' }).setup, '—')
   assert.notEqual(summary({ ...job, participation: 'setup' }).teardown, summary(job).teardown)
 })
 
@@ -96,7 +89,6 @@ test('confirming the schedule uses edited milestones once, preserving personal o
   assert.deepEqual(closed.assembly,[{start:edited.load,end:edited.ready}])
   assert.deepEqual(workMinutes(closed),{setup:1090,teardown:140,duty:0})
   assert.equal(summary(closed).setup,'18,17 ч')
-  assert.equal(reserve(closed)+teardownReserve(closed),0)
   assert.deepEqual(finalize(done),done)
   assert.equal(validate(finalize({...job,load:''})),'')
   assert.ok(validate(finalize({...job,load:'',setup:''})))
@@ -105,15 +97,13 @@ test('confirming the schedule uses edited milestones once, preserving personal o
 test('forecast covers a late return plus unloading, ignores impossible arrival and never moves the show',()=>{
   const same={...job,warehouse:job.end}
   assert.deepEqual(plannedTeardown(same),{start:job.end,end:'2031-02-03T08:50'})
-  assert.equal(teardownReserve(same),240)
-  assert.equal(summary(same).teardown,'10,83–14,83 ч')
+  assert.equal(summary(same).teardown,'10 ч 50 мин')
   assert.equal(validate({...same,warehouse:job.start}),'')
   assert.deepEqual(plannedTeardown({...same,warehouse:job.start}),plannedTeardown(same))
   assert.equal(plannedTeardown({...same,warehouse:'2031-02-03T10:00'}).end,'2031-02-03T12:00')
   assert.equal(intersects(same,'2031-02-03','2031-02-03'),true)
   assert.equal(finalize(same).teardown?.end,plannedTeardown(same).end)
   assert.equal(summary(finalize(same)).teardown,'10,83 ч')
-  assert.equal(teardownReserve({...same,participation:'setup'}),0)
 })
 
 test('biweekly payout date advances on Thursday including over New Year', () => {
@@ -123,15 +113,19 @@ test('biweekly payout date advances on Thursday including over New Year', () => 
   assert.equal(nextPay('2026-12-31'), '2027-01-13')
 })
 
-test('in-memory preview rejects edits to locked jobs without partial batch changes', async () => {
+test('batches are atomic and paid work remains editable with recorded changes', async () => {
   assert.equal(configured, false)
   const second = { ...done, id: 'b' }
   await init([done, second])
   const paid = [done, second].map(row => ({ ...row, paidOn: '2031-02-05' }))
-  await assert.rejects(save([paid[0], { ...paid[1], venue: 'Другой зал' }]))
+  await assert.rejects(save([paid[0], { ...paid[1], venue: '' }]))
   assert.deepEqual(await init([]), [done, second])
-  await save(paid)
-  assert.deepEqual(await init([]), paid)
-  await save([{ ...done, paymentChange: 'cancelled' }])
+  const saved=await save(paid)
+  assert.deepEqual(saved[0].history?.[0].changes.paidOn,[null,'2031-02-05'])
+  const [changed]=await save([{ ...saved[0], driver:true, note:'Пример' }])
+  assert.equal(changed.paidOn,paid[0].paidOn)
+  assert.equal(changed.history?.length,2)
+  await assert.rejects(save([saved[0]]),/изменилась/)
+  await save([{ ...changed, paidOn:undefined,paymentChange: 'cancelled' }])
   assert.equal((await init([]))?.[0].paidOn, undefined)
 })

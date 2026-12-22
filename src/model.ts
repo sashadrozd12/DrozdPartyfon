@@ -2,6 +2,8 @@
 export type Day = string
 export type Stamp = string
 export type Span = { start: Stamp; end: Stamp }
+export type StaffMember = {name:string; nickname:string; role:string; grade:string; task:string}
+export type Revision = {at: Stamp; changes: Record<string, [unknown,unknown]>}
 export const milestones = ['load','setup','ready','start','end','warehouse'] as const
 export type Mark = typeof milestones[number]
 export type Job = Record<Mark, Stamp> & {
@@ -13,12 +15,16 @@ export type Job = Record<Mark, Stamp> & {
   power: string
   volume: string
   crew: string
+  staff?: StaffMember[]
+  driver?: boolean
+  history?: Revision[]
+  reviewRequested?: boolean
   projectValue?: string
   note: string
   earnings: string
   previousEarnings?: string
   originalPlan?: Record<Mark, Stamp>
-  participation: 'both'|'setup'|'teardown'
+  participation: 'both'|'setup'|'teardown'|'none'
   assembly: Span[]
   teardown?: Span
   duty?: Span
@@ -26,3 +32,5 @@ export type Job = Record<Mark, Stamp> & {
   paidOn?: Day
   paymentChange?: 'changed'|'cancelled'
 }
+export const joinsSetup = (job: Job) => job.participation === 'both' || job.participation === 'setup'
+export const joinsTeardown = (job: Job) => job.participation === 'both' || job.participation === 'teardown'

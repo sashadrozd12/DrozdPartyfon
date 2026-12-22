@@ -1,4 +1,4 @@
-import { milestones, type Day, type Job, type Span, type Stamp } from './model.ts'
+import { joinsSetup, joinsTeardown, milestones, type Day, type Job, type Span, type Stamp } from './model.ts'
 import {amount} from './amount.ts'
 
 // Use a uniform daylight-saving-independent axis for the civil times in a job.
@@ -66,20 +66,14 @@ export function returnBoundary(job: Job, span: Span): Stamp {
 
 // Only the explicit "Завершить" action turns the displayed times into facts.
 export function finalize(job: Job): Job {
+  const {reviewRequested, ...data}=job
   return {
-    ...job, confirmed: true,
-    assembly: job.participation === 'teardown' ? []
-      : job.assembly.length ? job.assembly : [plannedAssembly(job)],
-    teardown: job.participation === 'setup' ? undefined : job.teardown ?? plannedTeardown(job),
+    ...data, confirmed: true,
+    assembly: !joinsSetup(job) ? [] : job.assembly.length ? job.assembly : [plannedAssembly(job)],
+    teardown: !joinsTeardown(job) ? undefined : job.teardown ?? plannedTeardown(job),
   }
 }
 
-export function reserve(job: Job): number {
-  if (job.participation === 'teardown' || job.assembly.length) return 0
-  // 40% of 150 minutes is one hour. Discard only the fractional reserve.
-  const extra = Math.floor(spanTime(plannedAssembly(job)) / 150) * 60
-  return job.start ? Math.min(extra, duration(job.ready, job.start)) : extra
-}
 
 function hours(minutes: number): string {
   const h = Math.floor(minutes / 60)
@@ -90,37 +84,25 @@ function hours(minutes: number): string {
 
 const spanTime = (span: Span) => duration(span.start, span.end)
 
-export function teardownReserve(job: Job): number {
-  if (job.participation === 'setup' || job.teardown || job.confirmed) return 0
-  return Math.floor(spanTime(plannedTeardown(job)) / 150) * 60
-}
 
 export function workMinutes(job: Job) {
   return {
-    setup: job.participation === 'teardown' ? 0 : job.assembly.length
+    setup: !joinsSetup(job) ? 0 : job.assembly.length
       ? job.assembly.reduce((sum, span) => sum + spanTime(span), 0)
       : spanTime(plannedAssembly(job)),
-    teardown: job.participation === 'setup' ? 0 : spanTime(job.teardown ?? plannedTeardown(job)),
+    teardown: !joinsTeardown(job) ? 0 : spanTime(job.teardown ?? plannedTeardown(job)),
     duty: job.duty ? spanTime(job.duty) : 0,
   }
 }
 
 const decimals = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2})
-function hourLabel(plan: number, extra: number, confirmed: boolean): string {
-  if (!plan) return '—'
-  if (confirmed) return decimals.format(plan/60) + ' ч'
-  if (!extra) return hours(plan)
-  return decimals.format(plan/60) + '–' + decimals.format((plan+extra)/60) + ' ч'
-}
-
 export function summary(job: Job) {
   const minutes = workMinutes(job)
+  const label = (n: number) => !n ? '—' : job.confirmed ? decimals.format(n/60) + ' ч' : hours(n)
   return {
-    setup: job.participation === 'teardown' ? 'Не участвовал'
-      : hourLabel(minutes.setup, reserve(job), job.confirmed),
-    teardown: job.participation === 'setup' ? 'Не участвовал'
-      : hourLabel(minutes.teardown, teardownReserve(job), job.confirmed),
-    duty: hourLabel(minutes.duty, 0, job.confirmed),
+    setup: label(minutes.setup),
+    teardown: label(minutes.teardown),
+    duty: label(minutes.duty),
   }
 }
 
@@ -157,17 +139,25 @@ export function startOfWeek(jobs:Job[], today:Day):Day {
   return start
 }
 
+export function showEvent(job: Job) {
+  return job.participation === 'both' || job.participation === 'none' || !!job.duty
+}
+
 function spans(job: Job): Span[] {
   const result:Span[]=[]
-  const known=milestones.map(k=>job[k]).filter(Boolean)
-  if (job.warehouse && (job.teardown || job.participation==='setup' || job.warehouse<=job.end)) known.pop()
-  if(known.length)result.push({start:known[0],end:known.at(-1)!})
-  if (job.participation !== 'teardown') result.push(...job.assembly)
-  if (job.participation !== 'setup') {
-    const span = job.teardown ?? plannedTeardown(job)
-    if (span.start && span.end) result.push({...span,end:shiftMinutes(span.end,teardownReserve(job))})
+  const setup=joinsSetup(job), tear=joinsTeardown(job)
+  const known:Stamp[]=[]
+  if(setup && !job.assembly.length)known.push(job.load,job.setup,job.ready)
+  if(setup && job.assembly.length)result.push(...job.assembly)
+  if(showEvent(job))known.push(job.start,job.end)
+  if(tear){
+    const span=job.teardown??plannedTeardown(job)
+    known.push(span.start,span.end)
+    if(!span.end && job.warehouse>span.start)known.push(job.warehouse)
   }
-  if (job.duty) result.push(job.duty)
+  const stamps=known.filter(Boolean).sort()
+  if(stamps.length)result.push({start:stamps[0],end:stamps.at(-1)!})
+  if(job.duty)result.push(job.duty)
   return result
 }
 
@@ -180,14 +170,16 @@ export function intersects(job: Job, from: Day, to: Day): boolean {
 export function status(job: Job, today: Day): keyof typeof stateNames {
   if (job.paidOn) return 'paid'
   if (job.confirmed) return 'due'
+  if (job.reviewRequested) return 'review'
   const intervals = spans(job)
   if(!intervals.length)return 'incomplete'
-  if(job.participation!=='setup' && job.teardown?.end){
+  if(joinsTeardown(job) && job.teardown?.end){
     if(job.teardown.end.slice(0,10)<today)return 'review'
     if(intervals.some(s=>s.start.slice(0,10)<=today))return 'active'
   }
   if (intervals.every(s => s.end.slice(0, 10) < today)) {
-    const knownEnd = job.participation==='setup' ? job.assembly.length || job.ready : plannedTeardown(job).end || job.warehouse
+    const knownEnd = joinsTeardown(job) ? plannedTeardown(job).end || job.warehouse
+      : joinsSetup(job) ? job.assembly.length || job.ready : job.duty?.end || job.end
     return knownEnd ? 'review' : 'incomplete'
   }
   if (intervals.every(s => s.start.slice(0, 10) > today)) return 'upcoming'
@@ -207,8 +199,8 @@ export function validate(job: Job): string {
   if (entered.some((stamp, i) => i > 0 && stamp < entered[i - 1])) {
     return 'Проверьте порядок дат от загрузки до прибытия на склад'
   }
-  const assembly = job.participation === 'teardown' ? [] : job.assembly
-  const teardown = job.participation === 'setup' ? undefined : job.teardown
+  const assembly = joinsSetup(job) ? job.assembly : []
+  const teardown = joinsTeardown(job) ? job.teardown : undefined
   for (const span of [...assembly, teardown, job.duty]) {
     if (span && (!validStamp(span.start) || !validStamp(span.end) || span.start >= span.end)) {
       return 'Укажите начало и конец каждого выхода в хронологическом порядке'
@@ -221,8 +213,9 @@ export function validate(job: Job): string {
     if (assembly.some(span => overlaps(span, duty))) return 'Монтаж и дежурство пересекаются'
   }
   if (job.confirmed) {
-    if (job.participation !== 'teardown' && !assembly.length) return 'Укажите фактические часы монтажа'
-    if (job.participation !== 'setup' && !teardown) return 'Укажите начало демонтажа и конец выгрузки'
+    if (!joinsSetup(job) && !joinsTeardown(job) && !job.duty && !job.driver) return 'Выберите личное участие'
+    if (joinsSetup(job) && !assembly.length) return 'Укажите фактические часы монтажа'
+    if (joinsTeardown(job) && !teardown) return 'Укажите начало демонтажа и конец выгрузки'
   } else if (job.paidOn) return 'Сначала завершите работу'
   return ''
 }

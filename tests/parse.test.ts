@@ -104,10 +104,20 @@ test('staff rows outrank warehouse number, including unassigned and helper posit
     assert.equal(job.crew, '8')
     assert.equal(job.participation, 'both')
     assert.equal(job.duty, undefined)
-    assert.doesNotMatch(JSON.stringify(job), /test_one|test_two|Третий|Служебное/iu)
+    assert.doesNotMatch(JSON.stringify(job), /Служебное|Дежурный|https?:/iu)
+    assert.deepEqual(job.staff, [
+      {name:'Первый', nickname:'aaa', role:'DJ', grade:'', task:''},
+      {name:'Второй', nickname:'', role:'Художник по свету', grade:'', task:''},
+      {name:'Третий', nickname:'bbb', role:'Звукорежиссер', grade:'', task:'звукотехник'},
+      {name:'Четвёртый', nickname:'test_one', role:'Техник', grade:'1,5', task:'монтаж'},
+      {name:'Пятый', nickname:'TEST_TWO', role:'Техник', grade:'1.5', task:'демонтаж'},
+      {name:'Шестой', nickname:'test_three', role:'Техник', grade:'2', task:'монтаж/демонтаж'},
+      {name:'техник', nickname:'', role:'Техник', grade:'', task:'монтаж/демонтаж'},
+      {name:'Помощники', nickname:'', role:'Хэлпер', grade:'', task:'Погрузочно-разгрузочные работы'},
+    ])
     const body = rows.slice(1).map(row => row.join(sep)).join('\r\n')
     for (const text of [body, staff.join(sep) + '\r\n' + body, 'Техник\n' + raw]) {
-      assert.deepEqual(parseStaff(text), {crew:'8'})
+      assert.deepEqual(parseStaff(text), {crew:'8',staff:job.staff})
     }
   }
 })
@@ -116,7 +126,7 @@ test('new jobs default to both stages regardless of the staff tasks', () => {
   assert.equal(parseJob().participation, 'both')
   for (const task of ['монтаж', 'демонтаж', 'монтаж/демонтаж', 'Дежурный', '']) {
     const table = staff.join('\t') + '\r\nПервый\t@sample\tТехник\t1.5\t' + task
-    assert.deepEqual(parseStaff(table), {crew:'1'})
+    assert.deepEqual(parseStaff(table), {crew:'1',staff:[{name:'Первый',nickname:'sample',role:'Техник',grade:'1.5',task}]})
     assert.equal(parseJob(table).participation, 'both')
     assert.equal(parseJob(table).duty, undefined)
   }
@@ -124,8 +134,25 @@ test('new jobs default to both stages regardless of the staff tasks', () => {
 
 test('blank or unrecognized staff tables do not supply a crew count', () => {
   for (const raw of ['', 'Неизвестный формат', staff.join('\r\n'), 'DJ\n' + staff.join('\t')]) {
-    assert.deepEqual(parseStaff(raw), {crew:''})
+    assert.deepEqual(parseStaff(raw), {crew:'',staff:[]})
   }
-  assert.deepEqual(parseStaff('Первый\rХудожник\u00a0по\u202fсвету'), {crew:'1'})
+  assert.equal(parseStaff('Первый\rХудожник\u00a0по\u202fсвету').crew, '1')
   assert.equal(parseJob('Описание\nТехник\nСостояние\nБронь').crew, '')
+})
+
+test('mixed clipboard rows retain only staff fields and omit customer and task notes', () => {
+  const raw = ['Название площадки','Зал','Клиент','Контакт заказчика','Телефон','000000000',
+    staff.join('\t'),'Одно Имя\t@worker_1\tТехник\t1.5\tподключение\tНе сохранять',
+    'Второй','https://t.me/worker_2/','Видеоинженер','слежка за звуком','согласован',
+    'Третий','СГ12345','Техник','2,5','монтаж/демонтаж','Дежурный',
+    'Четвёртый','DJ','-'].join('\n')
+  const job = parseJob(raw)
+  assert.equal(job.crew,'4')
+  assert.deepEqual(job.staff, [
+    {name:'Одно Имя',nickname:'worker_1',role:'Техник',grade:'1.5',task:'подключение'},
+    {name:'Второй',nickname:'worker_2',role:'Видеоинженер',grade:'',task:'слежка за звуком'},
+    {name:'Третий',nickname:'СГ12345',role:'Техник',grade:'2,5',task:'монтаж/демонтаж'},
+    {name:'Четвёртый',nickname:'',role:'DJ',grade:'',task:''},
+  ])
+  assert.doesNotMatch(JSON.stringify(job), /Не сохранять|Контакт заказчика|000000000|согласован|Дежурный/u)
 })

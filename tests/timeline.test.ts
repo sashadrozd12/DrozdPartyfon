@@ -10,24 +10,23 @@ const work={...parseJob(), venue:'Тестовый зал', load:'2032-12-31T08:
 test('split across New Year keeps the display and accounting consistent',()=>{
   const [dec,jan]=days('2032-12-31',7)
   assert.deepEqual(daily(work,dec).map(p=>p.to-p.from),[120,840])
-  assert.deepEqual(daily(work,jan).map(p=>p.to-p.from),[120,420,540,240,120])
-  assert.deepEqual(daily(work,'2033-01-02').map(p=>[p.phase,p.to-p.from]),[['tear',410],['back',120],['buffer',240]])
-  assert.equal(summary(work).setup,'18–25 ч')
+  assert.deepEqual(daily(work,jan).map(p=>p.to-p.from),[120,960,240,120])
+  assert.deepEqual(daily(work,'2033-01-02').map(p=>[p.phase,p.to-p.from]),[['tear',410],['back',120]])
+  assert.equal(summary(work).setup,'18 ч')
   assert.equal(offset(work.load,18*60),work.ready)
   assert.equal(rangeLabel(dec,7),'31 декабря 2032 – 6 января 2033')
 })
 test('actual assembly takes precedence over reserve and preserves breaks',()=>{
   const j={...work,assembly:[{start:work.load,end:'2033-01-01T03:15'},{start:'2033-01-01T11:00',end:'2033-01-01T12:15'}]}
-  assert.equal(phases(j).some(p=>p.phase==='buffer'&&p.start<work.start),false)
   assert.deepEqual(phases(j).filter(p=>p.phase==='wait').map(p=>[p.start.slice(11),p.end.slice(11)]),[['03:15','11:00'],['12:15','18:00']])
   assert.equal(summary(j).setup,'20 ч 30 мин')
 })
-test('reserves keep their source color even when clipped at midnight',()=>{
-  const j={...work,ready:'2032-12-31T23:00',start:'2033-01-01T10:00',end:'2033-01-01T14:00',warehouse:''}
-  const reserves=(day:string)=>daily(j,day).filter(p=>p.phase==='buffer').map(p=>p.reserveFor)
-  assert.deepEqual(reserves('2032-12-31'),['setup'])
-  assert.deepEqual(reserves('2033-01-01'),['setup','back'])
-  assert.deepEqual(reserves('2033-01-02'),['back'])
+test('excluded stages do not occupy space or generate phantom days',()=>{
+  const teardown={...work,participation:'teardown' as const}
+  assert.deepEqual(daily(teardown,'2032-12-31'),[])
+  assert.deepEqual(phases(teardown).map(p=>p.phase),['tear','back'])
+  assert.deepEqual(phases({...work,participation:'setup'}).map(p=>p.phase),['load','setup'])
+  assert.deepEqual(phases({...work,participation:'none',duty:{start:work.start,end:work.end}}).map(p=>p.phase),['show','duty'])
 })
 test('waiting begins at the actual finish even if the team finished early',()=>{
   const end='2033-01-01T00:45'

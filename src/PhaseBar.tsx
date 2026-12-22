@@ -3,11 +3,11 @@ import {timeOf} from './time.ts'
 import './phases.css'
 
 type Part = Block & {from:number; to:number}
-type Props = {parts:Part[]; max:number; vertical?:boolean; captions?:boolean; confirmed?:boolean}
+type Props = {parts:Part[]; max:number; vertical?:boolean; captions?:boolean}
 
 // One background per continuous run avoids hairlines from fractional pixel
 // rounding and lets the browser blend the actual (already muted) colors.
-const paint = (part:Part) => 'var(--phase-'+(part.reserveFor==='back'?'back-buffer':part.phase)+')'
+const paint = (part:Part) => 'var(--phase-'+part.phase+')'
 function fill(run:Part[],vertical:boolean){
   if(run.length===1)return paint(run[0])
   const first=run[0].from, length=run.at(-1)!.to-first
@@ -21,7 +21,7 @@ function fill(run:Part[],vertical:boolean){
   return 'linear-gradient('+(vertical?'to bottom':'to right')+', '+stops.join(', ')+')'
 }
 
-export function PhaseBar({parts,max,vertical=false,captions=false,confirmed=false}:Props){
+export function PhaseBar({parts,max,vertical=false,captions=false}:Props){
   if(!(max>0))return null
   const runs:Part[][]=[]
   const duties:Part[]=[]
@@ -36,11 +36,11 @@ export function PhaseBar({parts,max,vertical=false,captions=false,confirmed=fals
   const box=(from:number,to:number)=>vertical
     ?{top:from*100/max+'%',height:(to-from)*100/max+'%'}
     :{left:from*100/max+'%',width:(to-from)*100/max+'%'}
-  return <span className={'phase-bar'+(confirmed?' is-final':'')+(vertical?' vertical':'')}>
+  return <span className={'phase-bar'+(vertical?' vertical':'')}>
     {runs.map((run,i)=><span key={i} className="phase-run"
       style={{...box(run[0].from,run.at(-1)!.to),background:fill(run,vertical)}}/>)}
-    {parts.map(({from,to,start,end,phase,reserveFor},i)=>
-      phase!=='duty' && to>from && <span key={i} className={'segment phase-'+phase} data-reserve-for={reserveFor}
+    {parts.map(({from,to,start,end,phase},i)=>
+      phase!=='duty' && to>from && <span key={i} className={'segment phase-'+phase}
         title={labels[phase]+' · '+timeOf(start)+'–'+timeOf(end)} style={box(from,to)}>
         {captions&&!vertical&&phase!=='wait'&&<span>{labels[phase]}</span>}
       </span>)}

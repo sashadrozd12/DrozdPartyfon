@@ -30,10 +30,10 @@ test('capture the initial dates before editing a legacy job and reject snapshot 
   assert.equal(updated.originalPlan?.ready, legacy.ready)
   const forged = { ...updated, originalPlan: { ...updated.originalPlan!, ready: legacy.start } }
   await assert.rejects(save([forged]), /расписание/)
-  await save([updated])
+  const [saved] = await save([updated])
   await assert.rejects(save([forged]), /расписание/)
   await assert.rejects(save([{ ...updated, originalPlan: undefined }]), /расписание/)
-  assert.deepEqual(await read(legacy.id), updated)
+  assert.deepEqual(await read(legacy.id), saved)
 })
 
 test('save the six original values even when some dates have not been entered', async () => {
@@ -52,35 +52,36 @@ test('project value is optional, independent of income and preserved when closin
   assert.equal(draft.projectValue, '5')
   assert.equal(draft.earnings, '120,50')
   const closed = withHistory({ ...draft, confirmed:true, assembly:[{ start:draft.load, end:draft.ready }] }, draft)
-  await save([closed])
-  await save([withHistory({...closed,earnings:'130'},closed)])
+  const [stored]=await save([closed])
+  await save([withHistory({...stored,earnings:'130'},stored)])
   assert.equal((await read(first.id)).projectValue,'5')
   assert.equal((await read(locked.id)).projectValue, undefined)
 })
 
-test('correct earnings on locked and paid work without changing any other locked field', async () => {
-  const updated = withHistory({ ...locked, earnings: '100' }, locked)
+test('edit confirmed and paid work while retaining payment, initial dates and prior values', async () => {
+  const [updated] = await save([withHistory({ ...locked, earnings: '100' }, locked)])
   assert.equal(updated.previousEarnings, '76')
-  await save([updated])
-  const paid = { ...updated, paidOn: '2034-05-05' }
-  await save([paid])
-  const corrected = withHistory({ ...paid, earnings: '120' }, paid)
+  const [paid] = await save([{ ...updated, paidOn: '2034-05-05' }])
+  const corrected = withHistory({ ...paid, earnings: '120', projectValue:'3', venue:'Другой зал',
+    assembly:[{start:legacy.load,end:legacy.start}] }, paid)
   assert.equal(corrected.previousEarnings, '100')
-  for (const change of [{ venue: 'Иной зал' }, { note: 'Правка' }, { assembly: [] },
-    { load: legacy.setup }, { previousEarnings: '0' }, { originalPlan: undefined }]) {
+  for (const change of [{ history:[] },{ assembly: [] },{ previousEarnings: '0' }, { originalPlan: undefined }]) {
     await assert.rejects(save([{ ...corrected, ...change }]))
   }
   assert.deepEqual(await read(paid.id), paid)
-  await save([corrected])
-  assert.deepEqual(await read(paid.id), corrected)
-  await assert.rejects(save([{ ...corrected, previousEarnings: undefined }]))
+  const [stored]=await save([corrected])
+  assert.equal(stored.paidOn,paid.paidOn)
+  assert.deepEqual(stored.history?.at(-1)?.changes.assembly,[paid.assembly,corrected.assembly])
+  assert.deepEqual(stored.history?.at(-1)?.changes.earnings,['100','120'])
+  assert.deepEqual(await read(paid.id), stored)
+  await assert.rejects(save([{ ...stored, previousEarnings: undefined }]))
 })
 
 test('empty former earnings are preserved as an explicit marker, including after payment cancellation', async () => {
   const original = withHistory({ ...locked, id: 'empty', earnings: '', paidOn: '2034-05-07' })
   await save([original])
   const edited = withHistory({ ...original, earnings: '15' }, original)
-  await save([edited])
-  await save([{ ...edited, paidOn: undefined, paymentChange: 'cancelled' }])
+  const [stored]=await save([edited])
+  await save([{ ...stored, paidOn: undefined, paymentChange: 'cancelled' }])
   assert.equal((await read(original.id)).previousEarnings, '')
 })

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines,BookOpen,CalendarDays,Ellipsis,Layers3,LogOut,Plus,Settings2,X} from 'lucide-react'
+import {AudioLines,BookOpen,CalendarRange,Ellipsis,Layers3,LogOut,Plus,Settings2,X} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './app.css'
 import Calendar from './Calendar'
@@ -43,13 +43,20 @@ function Logo(){return <span className="brand"><i><AudioLines strokeWidth={2.6}/
 
 type Page='calendar'|'ledger'
 type Popup='menu'|'tutorial'|'settings'|null
+type Route={page:Page;id?:string;dialog?:'tutorial'|'settings'}
+function recordRoute(route:Route,replace=false){
+  // Keep the Pages URL stable. Only the record key goes into browser history.
+  if(replace)history.replaceState({partyfon:route},'')
+  else history.pushState({partyfon:route},'')
+}
 function App(){
   const [jobs,setJobs]=useState<Job[]|null>()
   const [today,setToday]=useState(()=>minskToday())
   const [focus,setFocus]=useState<{day:string;id:string}>()
   const [page,setPage]=useState<Page>('calendar')
   const [popup,pop]=useState<Popup>(null)
-  const [editor,edit]=useState<Job|'new'|null>(null)
+  const [editorId,edit]=useState<string>()
+  const editor=editorId==='new'?'new':jobs?.find(job=>job.id===editorId)
   const [fault,setFault]=useState('')
   const [busy,setBusy]=useState(false)
   const menu=useRef<HTMLDivElement>(null)
@@ -67,7 +74,8 @@ function App(){
     }catch(error){authFailed(error)}
   }
   function clearSession(){
-    setJobs(null);edit(null);pop(null);setFocus(undefined);setPage('calendar');setFault('')
+    setJobs(null);edit(undefined);pop(null);setFocus(undefined);setPage('calendar');setFault('')
+    recordRoute({page:'calendar'},true)
   }
   useEffect(()=>{
     if(!configured||!signedIn)return
@@ -82,11 +90,22 @@ function App(){
   useEffect(()=>{
     void restore()
     const t=setInterval(()=>setToday(minskToday()),30000)
-    function key(e:KeyboardEvent){if(e.key==='Escape')pop(null)}
+    recordRoute({page:'calendar'},true)
+    function navigate(event:PopStateEvent){
+      const route:Route=event.state?.partyfon??{page:'calendar'}
+      setPage(route.page);edit(route.id);pop(route.dialog??null)
+    }
+    window.addEventListener('popstate',navigate)
+    function key(e:KeyboardEvent){
+      if(e.key==='Escape'){
+        if(history.state?.partyfon?.dialog)history.back()
+        else pop(null)
+      }
+    }
     function outside(e:PointerEvent){if(menu.current&&!menu.current.contains(e.target as Node))pop(p=>p==='menu'?null:p)}
     window.addEventListener('keydown',key)
     window.addEventListener('pointerdown',outside)
-    return ()=>{clearInterval(t);window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside)}
+    return ()=>{clearInterval(t);window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',outside);window.removeEventListener('popstate',navigate)}
   },[])
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
@@ -96,8 +115,7 @@ function App(){
     catch(err){authFailed(err)}finally{setBusy(false)}
   }
   async function persist(changes:Job[]){
-    const records=changes.map(j=>withHistory(j,jobs?.find(prev=>prev.id===j.id)))
-    await save(records)
+    const records=await save(changes.map(j=>withHistory(j,jobs?.find(prev=>prev.id===j.id))))
     setJobs(old=>{
       const all=new Map(old?.map(j=>[j.id,j]))
       for(const j of records)all.set(j.id,j)
@@ -107,8 +125,11 @@ function App(){
   async function signOut(){
     try{await logout();clearSession()}catch(e){setFault((e as Error).message)}
   }
-  function add(){pop(null);edit('new')}
-  function select(p:Page){pop(null);if(p==='ledger')setFocus(undefined);setPage(p)}
+  function open(id:string){pop(null);recordRoute({page,id});edit(id)}
+  function add(){open('new')}
+  function select(p:Page){pop(null);if(p!==page){recordRoute({page:p});setPage(p)}}
+  function dialog(name:'tutorial'|'settings'){recordRoute({page,dialog:name});pop(name)}
+  function back(){history.back()}
   if(!jobs)return <div className="auth"><form onSubmit={submit}><Logo/>
     {reconnect?<><span role="alert">{fault}</span>
       <button type="button" className="btn primary" onClick={restore}>Повторить</button>
@@ -120,13 +141,13 @@ function App(){
       <button className="btn primary" disabled={busy}>Войти</button>
     </>}
   </form></div>
-  const common={jobs,today,onOpen:(job:Job)=>edit(job),onAdd:add}
+  const common={jobs,today,onOpen:(job:Job)=>open(job.id),onAdd:add}
   return <>
     <div className="app-shell" hidden={!!editor}>
       <header className="app-header">
         <Logo/>
         <nav>
-          <button aria-pressed={page==='calendar'} onClick={()=>select('calendar')}><CalendarDays/>Календарь</button>
+          <button aria-pressed={page==='calendar'} onClick={()=>select('calendar')}><CalendarRange/>Календарь</button>
           <button aria-pressed={page==='ledger'} onClick={()=>select('ledger')}><Layers3/>Учёт работ</button>
         </nav>
         <div className="header-right">
@@ -136,9 +157,9 @@ function App(){
             <button className="icon-btn menu-toggle" aria-label="Меню" aria-expanded={popup==='menu'} onClick={()=>pop(popup==='menu'?null:'menu')}><Ellipsis/></button>
             {popup==='menu'&&<div className="app-menu">
               <button onClick={add}><Plus/>Добавить работу</button>
-              <button onClick={()=>select(page==='ledger'?'calendar':'ledger')}>{page==='ledger'?<><CalendarDays/>Календарь</>:<><Layers3/>Учёт работ</>}</button>
-              <button onClick={()=>pop('tutorial')}><BookOpen/>Туториал</button>
-              <button onClick={()=>pop('settings')}><Settings2/>Настройки</button>
+              <button onClick={()=>select(page==='ledger'?'calendar':'ledger')}>{page==='ledger'?<><CalendarRange/>Календарь</>:<><Layers3/>Учёт работ</>}</button>
+              <button onClick={()=>dialog('tutorial')}><BookOpen/>Туториал</button>
+              <button onClick={()=>dialog('settings')}><Settings2/>Настройки</button>
               {configured?<button onClick={signOut}><LogOut/>Выйти</button>:<p>Демо. Изменения действуют до перезагрузки страницы.</p>}
               {fault&&<span role="alert">{fault}</span>}
             </div>}
@@ -148,18 +169,20 @@ function App(){
       {page==='calendar'?<Calendar key={focus?.id} initialDay={focus?.day} {...common} onSave={persist}/>:<Ledger {...common} onPay={persist}/>}
     </div>
     {editor&&<Editor jobs={jobs} key={editor==='new'?'new':editor.id} job={editor==='new'?undefined:editor}
-      onClose={()=>edit(null)} onSave={async j=>{
+      onClose={back} onSave={async j=>{
         await persist([j])
+        if(history.state?.partyfon?.id!==editorId)return
         if(editor==='new'){
           const day=recordedDates(j)[0]?.slice(0,10)
           setFocus(day?{day,id:j.id}:undefined)
           setPage(day?'calendar':'ledger')
-        }
-        edit(null)
+          recordRoute({page:day?'calendar':'ledger'},true)
+          edit(undefined)
+        }else back()
       }}/>}
-    {popup==='settings'&&<Settings rotate={rotate} close={()=>pop(null)}/>}
-    {popup==='tutorial'&&<div className="shade" onClick={()=>pop(null)}><section className="prefs" role="dialog" aria-label="Туториал" onClick={e=>e.stopPropagation()}>
-      <header><BookOpen/><h2>Туториал</h2><button className="icon-btn" onClick={()=>pop(null)} aria-label="Закрыть"><X/></button></header>
+    {popup==='settings'&&<Settings rotate={rotate} close={back}/>}
+    {popup==='tutorial'&&<div className="shade" onClick={back}><section className="prefs" role="dialog" aria-label="Туториал" onClick={e=>e.stopPropagation()}>
+      <header><BookOpen/><h2>Туториал</h2><button className="icon-btn" onClick={back} aria-label="Закрыть"><X/></button></header>
       <p>Здесь будут инструкции по работе на площадке.<br/>Позже сюда добавятся памятки по монтажу, дежурству и демонтажу.</p>
     </section></div>}
   </>

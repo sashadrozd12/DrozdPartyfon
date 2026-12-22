@@ -104,7 +104,7 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
   }
   return <div className={'time-track' + (compact ? ' compact' : '')}>
     <div className="time-rail" ref={rail}>
-      <div className="time-band"><PhaseBar parts={parts} max={length} confirmed={locked}/></div>
+      <div className="time-band"><PhaseBar parts={parts} max={length}/></div>
       {width > 0 && <svg aria-hidden="true" width="100%" height="100%">
         {handles.map(({point,index},i) => <polyline key={point.id}
           points={positions[i]+',21 '+centers[i]+',36 '+(index+.5)*width/points.length+',54'}/>)}

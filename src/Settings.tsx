@@ -1,10 +1,12 @@
 import {useEffect,useRef,useState} from 'react'
-import {Check,ChevronLeft,ChevronRight,Settings2,X,RotateCw,Maximize,Minimize} from 'lucide-react'
+import {Check,ChevronLeft,ChevronRight,Settings2,X,RotateCw,Maximize,Minimize,Rows3} from 'lucide-react'
 import colors from './palette.json'
 import mark from './mark.svg?raw'
 type Palette=typeof colors[number]
 const key='partyfon.theme'
 const phaseKey='partyfon.phasePalette'
+const compactKey='partyfon.compact'
+try {if(localStorage.getItem(compactKey)==='true')document.documentElement.dataset.compact='true'}catch{}
 function applyPhases(value:string) {
   document.documentElement.dataset.phases=value
   try {localStorage.setItem(phaseKey,value)}catch{}
@@ -33,6 +35,13 @@ function Swatch({p}:{p:Palette}){
 }
 export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}){
   const [full,setFull]=useState(Boolean(document.fullscreenElement))
+  const [compact,setCompact]=useState(document.documentElement.dataset.compact==='true')
+  function toggleCompact(){
+    const next=String(!compact)
+    document.documentElement.dataset.compact=next
+    try {localStorage.setItem(compactKey,next)}catch{}
+    setCompact(!compact)
+  }
   const [error,setError]=useState('')
   useEffect(()=>{
     const update=()=>setFull(Boolean(document.fullscreenElement))
@@ -70,6 +79,9 @@ export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}
             <i/>{value==='color'?'Цветные этапы':'Тёплые этапы'}
           </button>)}
         </div>
+        <button className="pref-open" role="switch" aria-checked={compact} onClick={toggleCompact}>
+          <Rows3/>Минимальные отступы<span className="compact-switch"/>
+        </button>
         <button className="pref-open" onClick={rotate}><RotateCw/>Повернуть на 90°</button>
         <button className="pref-open" onClick={toggleFull}>{full?<><Minimize/>Выйти из полноэкранного режима</>:<><Maximize/>На весь экран</>}</button>
         {error&&<p role="alert">{error}</p>}</>:
