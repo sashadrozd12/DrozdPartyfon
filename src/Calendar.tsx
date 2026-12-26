@@ -1,9 +1,9 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
-import {joinsSetup,joinsTeardown,type Day,type Job} from './model'
-import {addDays,intersects,summary,startOfWeek,recordedDates} from './domain'
-import {dateOf,dayOf,days,midnight,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
-import {daily,labels,phases,type Phase} from './timeline'
+import type {Day,Job} from './model'
+import {addDays,summary} from './domain'
+import {dateOf,dayOf,days,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
+import {busyRanges,calendarPhases,calendarPlan,clockTime,inDay,labels,startOfWeek,type CalendarPlan,type CalendarRow} from './timeline'
 import {PhaseBar} from './PhaseBar'
 import {SingleDay} from './SingleDay'
 import './calendar.css'
@@ -13,27 +13,26 @@ type Props={jobs:Job[];today:Day;onOpen:(job:Job)=>void;onAdd:()=>void;onSave:(j
 const ticks=Array.from({length:13},(_,i)=>i*2)
 const percent=(n:number)=>n/14.4+'%'
 const dayMonth=(day:Day)=>day.slice(8)+'.'+day.slice(5,7)
-const inDay=(jobs:Job[],d:Day)=>jobs.filter(j=>intersects(j,d,d)).sort((a,b)=>a.load.localeCompare(b.load))
-function Timeline({job,day,open,vertical=false}:{job:Job;day:Day;open:(job:Job)=>void;vertical?:boolean}){
-  const parts=daily(job,day)
+function Timeline({row,open,vertical=false}:{row:CalendarRow;open:(job:Job)=>void;vertical?:boolean}){
+  const {job,parts,mark}=row
   if(!parts.length){
-    const mark=recordedDates(job).find(t=>dayOf(t)===day)
     return <button className="schedule-item partial" onClick={()=>open(job)}>
       <span className="job-label"><MapPin/><b>{job.venue}</b><small>{mark?timeOf(mark)+' · ':''}Неполный план</small></span>
     </button>
   }
-  const from=Math.min(...parts.map(s=>s.from)),to=Math.max(...parts.map(s=>s.to))
-  const range=timeOf(offset(midnight(day),from))+' – '+(to===1440?'24:00':timeOf(offset(midnight(day),to)))
+  const from=parts[0].from
+  const ranges=busyRanges(parts)
+  const range=ranges.join(' · ')
   return <button className="schedule-item" onClick={()=>open(job)} aria-label={job.venue+' '+range}>
     <span className="job-label" style={vertical?{top:'min('+percent(from)+', 100% - 52px)'}:{left:percent(Math.min(from,940)),right:'2px'}}>
-      <MapPin size={13}/><b>{job.venue}</b><small>{range}</small>
+      <MapPin size={13}/><b>{job.venue}</b><small title={range}>{vertical?ranges.join('\n'):range}</small>
     </span>
     <span className="bars">
       <PhaseBar parts={parts} max={1440} vertical={vertical} captions/>
     </span>
   </button>
 }
-function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|'onSave'|'onAdd'>){
+function DayDetails({rows,onOpen,onAdd,onSave}:{rows:CalendarRow[]}&Pick<Props,'onOpen'|'onSave'|'onAdd'>){
   const [draft,setDraft]=useState<Job>()
   const [error,setError]=useState('')
   const [saving,setSaving]=useState(false)
@@ -46,11 +45,16 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
     try{await onSave([draft]);setDraft(undefined)}catch{setError('Не удалось сохранить дежурство')}finally{setSaving(false)}
   }
   return <div className="details-list">{!rows.length&&<button className="btn primary" onClick={onAdd}><Plus/>Добавить работу</button>}
-    {rows.map(j=>{
+    {rows.map(({job:j,parts})=>{
       const end=(Date.parse(j.end+'Z')-Date.parse(j.start+'Z'))/60000
       const time=(stamp:string)=>(dayOf(stamp)!==dayOf(j.start)?numberOf(dayOf(stamp))+' · ':'')+timeOf(stamp)
       const duty=draft?.id===j.id?draft.duty:undefined
-      const totals=summary(j)
+      const minutes={setup:0,teardown:0,duty:0}
+      for(const {phase,from,to} of parts){
+        const key=phase==='duty'?'duty':phase==='tear'||phase==='back'?'teardown':'setup'
+        minutes[key]+=to-from
+      }
+      const totals=summary(j,minutes)
       return <article className="day-job" key={j.id}>
         <div className="day-title"><button onClick={()=>onOpen(j)}><b>{j.venue}</b> <ChevronRight size={17}/></button><span>{j.address}</span>
         {!j.confirmed&&end>0&&!duty&&<button className="btn" onClick={()=>{setError('');setDraft({...j,duty:j.duty??{start:j.start,end:j.end}})}}>{j.duty?'Изменить дежурство':'+ Дежурство'}</button>}</div>
@@ -65,25 +69,21 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:Job[]}&Pick<Props,'onOpen'|
               setError('');setDraft({...j,duty:{...duty,[field]:offset(j.start,val)}})
             }}/></label>
         })}<button className="btn" onClick={()=>setDraft(undefined)}>Отмена</button><button className="btn primary" disabled={saving} onClick={save}>Готово</button>{error&&<span role="alert">{error}</span>}</div>}
-        <div className="phase-list">{phases(j).map(({phase,start,end},i)=><div key={i}><i className={'phase-'+phase}/>{labels[phase]}<strong>{time(start)} – {time(end)}</strong></div>)}</div>
+        <div className="phase-list">{parts.map(({phase,from,to},i)=><div key={i}><i className={'phase-'+phase}/>{labels[phase]}<strong>{clockTime(from)} – {clockTime(to)}</strong></div>)}</div>
         <div className="day-total">
-          {joinsSetup(j)&&<span>Монтаж · {totals.setup}</span>}
-          {joinsTeardown(j)&&<span>Демонтаж · {totals.teardown}</span>}
-          {j.duty&&<span>Дежурство · {totals.duty}</span>}
+          {minutes.setup>0&&<span>Монтаж · {totals.setup}</span>}
+          {minutes.teardown>0&&<span>Демонтаж · {totals.teardown}</span>}
+          {minutes.duty>0&&<span>Дежурство · {totals.duty}</span>}
         </div>
       </article>
     })}</div>
 }
-function MiniJob({job,day}:{job:Job;day:Day}){
-  const parts=daily(job,day)
-  const first=parts[0]?.from??0
-  const last=Math.max(first,...parts.map(p=>p.to))
-  const scaled=parts.map(p=>({...p,from:p.from-first,to:p.to-first}))
-  return <div className="mini-job"><span>{job.venue}</span>
-    <div><PhaseBar parts={scaled} max={last-first}/></div>
+function MiniJob({row:{job,parts}}:{row:CalendarRow}){
+  return <div className="mini-job" title={busyRanges(parts).join(' · ')}><span>{job.venue}</span>
+    <div><PhaseBar parts={parts} max={1440}/></div>
   </div>
 }
-function Month({anchor,today,jobs,openDay}:{anchor:string;today:Day;jobs:Job[];openDay:(day:Day)=>void}){
+function Month({anchor,today,plans,openDay}:{anchor:string;today:Day;plans:CalendarPlan[];openDay:(day:Day)=>void}){
   const first=monthStart(anchor)
   const gridStart=addDays(first,-((dateOf(first).getDay()+6)%7))
   const count=numberOf(addDays(shiftMonth(first,1),-1))
@@ -91,13 +91,14 @@ function Month({anchor,today,jobs,openDay}:{anchor:string;today:Day;jobs:Job[];o
   return <div className="month-grid">{cells.slice(0,7).map(d=><strong key={d}>{weekDay(d)}</strong>)}
     {cells.map(d=><button key={d} className={(d===today?'is-today ':'')+(monthStart(d)!==first?'outside':'')} onClick={()=>openDay(d)}>
       <b>{numberOf(d)}</b>
-      {inDay(jobs,d).map(j=><MiniJob key={j.id} job={j} day={d}/>)}
+      {inDay(plans,d).map(row=><MiniJob key={row.job.id} row={row}/>)}
     </button>)}</div>
 }
 export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Props&{initialDay?:Day}){
   const [view,setView]=useState<View>('week')
   const [selected,setAnchor]=useState<Day|undefined>(initialDay)
-  const anchor=selected??(view==='week'?startOfWeek(jobs,today):today)
+  const plans=useMemo(()=>jobs.map(calendarPlan),[jobs])
+  const anchor=selected??(view==='week'?startOfWeek(plans,today):today)
   const [clock,setClock]=useState(()=>minskNow())
   const [vertical,setVertical]=useState(false)
   const strip=useRef<HTMLDivElement>(null)
@@ -130,7 +131,7 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
       <SingleDay className="range-title" label="Перейти к дате" value={anchor} onChange={setAnchor}>
         <span>{title}</span><span className="short-title">{shortTitle}</span><ChevronDown/>
       </SingleDay>
-      <button className="btn today-btn" onClick={()=>setAnchor(view==='week'?startOfWeek(jobs,today):today)}>Сегодня</button>
+      <button className="btn today-btn" onClick={()=>setAnchor(view==='week'?startOfWeek(plans,today):today)}>Сегодня</button>
       {!month&&<button className="icon-btn direction-btn" onClick={()=>setVertical(!vertical)}
         title={orientationLabel} aria-label={orientationLabel}>{vertical?<Rows3/>:<Columns3/>}</button>}
       <div className="view-tabs">
@@ -143,16 +144,16 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
         <button aria-pressed={view==='columns'} aria-label="Столбцы" onClick={()=>setView('columns')}><Columns3/></button></div>}
     </div>
     <section className={'board '+view+(byColumn?' by-column':'')}>
-    {view==='month'?<Month {...{anchor,today,jobs,openDay}}/>:byColumn?
+    {view==='month'?<Month {...{anchor,today,plans,openDay}}/>:byColumn?
       <div className="column-scroll" ref={strip}>
         <div className="vertical-axis"><div/>{ticks.map(h=><span key={h}>{pad(h)}:00</span>)}</div>
         {dates.map(d=>{
-          const rows=inDay(jobs,d)
+          const rows=inDay(plans,d)
           const lanes=Math.max(1,rows.length)
           return <div className={'column'+(weekDay(d)==='Пн'?' monday':'')} key={d}
             style={{minWidth:month?1+144*lanes:'calc(var(--lane) * '+lanes+' + 1px)'}}>
             <button className={d===today?'is-today':''} onClick={()=>openDay(d)}>{weekDay(d)} {numberOf(d)}</button>
-            <div>{rows.map(j=><Timeline key={j.id} job={j} day={d} open={onOpen} vertical/>)}
+            <div>{rows.map(row=><Timeline key={row.job.id} row={row} open={onOpen} vertical/>)}
               {d===today&&dayOf(clock)===today&&<span className="now" style={{top:percent(minute(clock))}}/>}
             </div>
           </div>
@@ -161,19 +162,19 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
       <div className="horizontal-grid">
         <div className="axis"><div>Дата</div><div>{ticks.map(h=><span key={h} style={{left:h/24*100+'%'}}>{pad(h)}<small>:00</small></span>)}</div></div>
         {dates.map(d=>{
-          const rows=inDay(jobs,d)
+          const rows=inDay(plans,d)
           const isToday=d===today
           return <div key={d} className={'day-row'+(isToday?' is-today':'')+(weekDay(d)==='Пн'?' monday':'')}>
             <button className="date-cell" onClick={()=>openDay(d)}><span>{weekDay(d)}</span><b>{numberOf(d)}</b></button>
             <div className="track">
-              {rows.map(j=><Timeline key={j.id} job={j} day={d} open={onOpen}/>)}
+              {rows.map(row=><Timeline key={row.job.id} row={row} open={onOpen}/>)}
               {isToday&&dayOf(clock)===today&&<span className="now" style={{left:percent(minute(clock))}}/>}
             </div>
           </div>
         })}
       </div>}
-      {view==='day'&&<DayDetails key={anchor} rows={inDay(jobs,anchor)} {...{onOpen,onSave,onAdd}}/>}
+      {view==='day'&&<DayDetails key={anchor} rows={inDay(plans,anchor)} {...{onOpen,onSave,onAdd}}/>}
     </section>
-    <footer className="legend">{(Object.keys(labels) as Phase[]).map(phase=><span key={phase}><i className={'phase-'+phase}/>{labels[phase]}</span>)}</footer>
+    <footer className="legend">{calendarPhases.map(phase=><span key={phase}><i className={'phase-'+phase}/>{labels[phase]}</span>)}</footer>
   </main>
 }

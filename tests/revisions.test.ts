@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {addDays,findDuplicate,intersects,recordedDates,startOfWeek,status,validate,withHistory} from '../src/domain.ts'
+import {addDays,findDuplicate,intersects,recordedDates,status,validate,withHistory} from '../src/domain.ts'
 import {minskNow,minskToday} from '../src/time.ts'
 import {parseJob} from '../src/parse.ts'
-import {daily} from '../src/timeline.ts'
+import {calendarPlan,daily,startOfWeek} from '../src/timeline.ts'
 import {amount,income} from '../src/money.ts'
 import {milestones} from '../src/model.ts'
 
@@ -22,7 +22,7 @@ test('every subset of planned dates can be saved and displayed safely',()=>{
     milestones.forEach((key,i)=>{if(!(mask&(1<<i)))partial[key]=''})
     assert.equal(validate(partial),'')
     for(const day of ['2030-01-30','2030-01-31']){
-      for(const part of daily(partial,day))assert.ok(part.from>=0&&part.to<=1440&&part.to>part.from)
+      for(const part of daily(calendarPlan(partial),day))assert.ok(part.from>=0&&part.to<=1440&&part.to>part.from)
     }
   }
   assert.equal(status(draft,'2030-01-30'),'incomplete')
@@ -39,9 +39,10 @@ test('a possible duplicate warns on same venue/day, not the current record',()=>
 })
 test('day two and three start from day one, unloading controls the review date',()=>{
   const work={...job,teardown:{start:end,end:'2030-02-01T02:00'}}
-  assert.equal(startOfWeek([work],'2030-01-31'),'2030-01-30')
-  assert.equal(startOfWeek([work],'2030-02-01'),'2030-01-30')
-  assert.equal(startOfWeek([work],'2030-02-02'),'2030-02-02')
+  const plans=[calendarPlan(work)]
+  assert.equal(startOfWeek(plans,'2030-01-31'),'2030-01-30')
+  assert.equal(startOfWeek(plans,'2030-02-01'),'2030-01-30')
+  assert.equal(startOfWeek(plans,'2030-02-02'),'2030-02-02')
   assert.equal(status(work,'2030-02-01'),'active')
   assert.equal(status(work,'2030-02-02'),'review')
   assert.equal(status({...work,warehouse:'2030-02-05T00:00'},'2030-02-02'),'review')

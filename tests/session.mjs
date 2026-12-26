@@ -142,10 +142,16 @@ try {
   await launch(async ({ page, button, session }) => {
     await signIn({ page, button })
     assert.equal((await session()).refresh_token, token.refresh_token)
+    await button('Меню').click()
+    await button('Настройки').click()
+    await button('Повернуть на 90°').click()
+    await button('Повернуть на 90°').click()
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'180')
   })
   const initial = token
-  await launch(async ({ button, session }) => {
+  await launch(async ({ page, button, session }) => {
     await button('Календарь').waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'180')
     assert.equal((await session()).access_token, initial.access_token)
     assert.equal(requests.refresh, 0)
     assert.equal(requests.jobs, 2)
@@ -171,13 +177,17 @@ try {
   })
   await launch(async ({ page, button, session }) => {
     await button('Войти').waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'180')
     assert.equal(await page.getByLabel('Пароль').inputValue(), '')
     assert.equal(await session(), null)
   })
   assert.deepEqual(requests, { password: 1, refresh: 1, owner: 5, jobs: 4, logout: 1 })
   console.log('Passed Chrome restart, 503 retry, token refresh, explicit logout, password storage checks')
 
-  await launch(signIn, true)
+  await launch(async ctx=>{
+    await signIn(ctx)
+    assert.equal(await ctx.page.locator('html').getAttribute('data-angle'),'0')
+  }, true)
   await launch(async ({ button }) => {
     await button('Календарь').waitFor()
     await signOut(button)

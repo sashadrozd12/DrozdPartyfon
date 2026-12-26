@@ -9,14 +9,27 @@ import Editor from './Editor'
 import Settings,{applyTheme,currentTheme} from './Settings'
 import {init,login,logout,save,configured,SessionLoadError,watchLogout} from './storage'
 import {minskToday} from './time'
-import {recordedDates,withHistory} from './domain'
+import {withHistory} from './domain'
+import {calendarPlan} from './timeline'
 import type {Job} from './model'
 
 applyTheme(currentTheme())
 const root=document.documentElement
+const manualTurnsCookie='partyfon_manual_turns'
+
+function readManualTurns(){
+  try{
+    const cookie=document.cookie.split(';').map(part=>part.trim()).find(part=>part.startsWith(`${manualTurnsCookie}=`))
+    const value=cookie?.slice(manualTurnsCookie.length+1)??''
+    return /^[0-3]$/.test(value)?Number(value):0
+  }catch{
+    return 0
+  }
+}
+
 // Freeze the layout orientation during text entry. The on-screen keyboard
 // may reduce the visual viewport to a fraction of the actual screen.
-let autoTurn=0,manualTurns=0
+let autoTurn=0,manualTurns=readManualTurns()
 function fit(){
   const vv=window.visualViewport
   const w=Math.round(vv?.width??innerWidth),h=Math.round(vv?.height??innerHeight)
@@ -33,7 +46,16 @@ function fit(){
   root.style.setProperty('--x',(vv?.offsetLeft??0)+([1,2].includes(turn)?w:0)+'px')
   root.style.setProperty('--y',(vv?.offsetTop??0)+(turn>=2?h:0)+'px')
 }
-function rotate(){manualTurns=(manualTurns+1)%4;fit()}
+function rotate(){
+  manualTurns=(manualTurns+1)%4
+  fit()
+  try{
+    const path=new URL('.',window.location.href).pathname
+    document.cookie=`${manualTurnsCookie}=${manualTurns}; Max-Age=31536000; Path=${path}; SameSite=Lax`
+  }catch{
+    // The rotation still applies for this visit when cookies are unavailable.
+  }
+}
 fit()
 window.addEventListener('resize',fit)
 window.visualViewport?.addEventListener('resize',fit)
@@ -173,7 +195,7 @@ function App(){
         await persist([j])
         if(history.state?.partyfon?.id!==editorId)return
         if(editor==='new'){
-          const day=recordedDates(j)[0]?.slice(0,10)
+          const day=calendarPlan(j).first
           setFocus(day?{day,id:j.id}:undefined)
           setPage(day?'calendar':'ledger')
           recordRoute({page:day?'calendar':'ledger'},true)

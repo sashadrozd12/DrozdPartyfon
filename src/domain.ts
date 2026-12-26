@@ -96,8 +96,7 @@ export function workMinutes(job: Job) {
 }
 
 const decimals = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2})
-export function summary(job: Job) {
-  const minutes = workMinutes(job)
+export function summary(job: Job, minutes = workMinutes(job)) {
   const label = (n: number) => !n ? '—' : job.confirmed ? decimals.format(n/60) + ' ч' : hours(n)
   return {
     setup: label(minutes.setup),
@@ -126,17 +125,6 @@ export function findDuplicate(job:Job,jobs:Job[]):Job|undefined{
     const field=job.start&&other.start?'start':'load'
     return Boolean(job[field]) && job[field].slice(0,10)===other[field].slice(0,10)
   })
-}
-
-export function startOfWeek(jobs:Job[], today:Day):Day {
-  let start=today
-  for(const job of jobs){
-    const dates=recordedDates(job)
-    if(dates.length && dates[0].slice(0,10)<start && dates.at(-1)!.slice(0,10)>=today && intersects(job,today,today)){
-      start=dates[0].slice(0,10)
-    }
-  }
-  return start
 }
 
 export function showEvent(job: Job) {

@@ -44,8 +44,12 @@ export function PhaseBar({parts,max,vertical=false,captions=false}:Props){
         title={labels[phase]+' · '+timeOf(start)+'–'+timeOf(end)} style={box(from,to)}>
         {captions&&!vertical&&phase!=='wait'&&<span>{labels[phase]}</span>}
       </span>)}
-    {duties.map(({from,to,start,end},i)=><span key={i}
-      className={'segment phase-duty'+(runs.length?' overlay':'')} style={box(from,to)}
-      title={labels.duty+' · '+timeOf(start)+'–'+timeOf(end)}/>)}
+    {duties.map(({from,to,start,end},i)=>{
+      const overlay=parts.some(part=>part.phase==='show'&&part.from<to&&from<part.to)
+      return <span key={i} className={'segment phase-duty'+(overlay?' overlay':'')} style={box(from,to)}
+        title={labels.duty+' · '+timeOf(start)+'–'+timeOf(end)}>
+        {captions&&!vertical&&!overlay&&<span>{labels.duty}</span>}
+      </span>
+    })}
   </span>
 }

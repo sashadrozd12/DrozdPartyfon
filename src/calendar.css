@@ -43,7 +43,8 @@
 .board .schedule-item.partial .job-label small{display:inline}
 .job-label{position:absolute;top:calc(50% - (var(--bar) + var(--caption))/2);display:flex;align-items:center;gap:6px;max-width:95%;height:var(--caption);padding:0 4px 4px 0;white-space:nowrap;line-height:1.3}
 .job-label b{font-size:clamp(12px,1.05cqw,16px);font-weight:760;text-overflow:ellipsis;overflow:hidden}
-.job-label small{font-size:12px;color:var(--muted);font-weight:550;margin-left:6px}
+.job-label small{font-size:12px;color:var(--muted);font-weight:550;margin-left:6px;overflow:hidden;text-overflow:ellipsis}
+.bars .phase-duty{color:white}
 .job-label svg{color:var(--muted);height:14px;width:14px}
 .bars{position:absolute;left:0;right:0;top:calc(50% + (var(--caption) - var(--bar))/2);height:var(--bar)}
 .bars .segment{pointer-events:auto}
@@ -101,7 +102,7 @@
 .column .bars{--bar-radius:4px}
 .column .job-label{z-index:1;align-items:start;flex-direction:column;gap:2px;height:auto;white-space:normal;left:11px;right:4px;
   padding:4px;background:color-mix(in srgb,var(--paper) 86%,transparent);border-radius:4px;overflow-wrap:anywhere}
-.column .job-label svg{display:none}.column .job-label small{margin:0;white-space:nowrap;font-size:11px}
+.column .job-label svg{display:none}.column .job-label small{margin:0;white-space:pre;font-size:11px}
 .column .job-label b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;font-size:13px}
 @container (width < 950px) or (height < 610px){
   .calendar{--gutter:14px;--rail:68px;--pad:14px}
