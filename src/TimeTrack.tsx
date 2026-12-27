@@ -4,6 +4,7 @@ import type {Block} from './timeline.ts'
 import {PhaseBar} from './PhaseBar.tsx'
 import {minutes, movedStamp, type TrackPoint} from './track.ts'
 import './timeTrack.css'
+import {WheelTime} from './WheelTime'
 
 export type {TrackPoint} from './track.ts'
 type LabelProps = {point: TrackPoint; locked: boolean; onChange: (value: string) => void}
@@ -21,24 +22,8 @@ export function TimeLabel({point,locked,onChange}: LabelProps) {
       <time dateTime={value || undefined}><b>{value ? clock(value) : '—'}</b>{value && ' ' + date(value)}</time>
       {hint && <em>{hint}</em>}
     </button>
-    {editing && !locked && <input autoFocus type="datetime-local" aria-label={label}
-      defaultValue={value} min={point.min || undefined} max={point.max || undefined}
-      onBlur={event => {
-        setEditing(false)
-        const input = event.currentTarget
-        if (!input.validity.badInput && input.value !== value) onChange(input.value)
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.currentTarget.value = value
-          event.currentTarget.blur()
-        }
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          event.currentTarget.blur()
-        }
-      }}/>}
+    {editing && !locked && <WheelTime point={point} close={()=>setEditing(false)}
+      apply={next=>{setEditing(false);if(next!==value)onChange(next)}}/>}
   </span>
 }
 
@@ -101,14 +86,14 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
     event.currentTarget.setPointerCapture(event.pointerId)
     setDrag({pointer:event.pointerId,angle,origin:along(event,angle),id,anchor,first,length,width,points})
   }
-  return <div className={'time-track' + (compact ? ' compact' : '')}>
+  return <div className={'time-track' + (compact ? ' compact' : '')} style={locked?{minWidth:points.length*92}:undefined}>
     <div className="time-rail" ref={rail}>
-      <div className="time-band"><PhaseBar parts={parts} max={length}/></div>
+      <div className="time-band"><PhaseBar parts={parts} max={length} captions={locked}/></div>
       {width > 0 && <svg aria-hidden="true" width="100%" height="100%">
         {handles.map(({point,index},i) => <polyline key={point.id}
           points={positions[i]+',21 '+positions[i]+',36 '+(index+.5)*width/points.length+',54'}/>)}
       </svg>}
-      {handles.map(({point,index,at},i) => <button key={point.id} type="button"
+      {!locked&&handles.map(({point,index,at},i) => <button key={point.id} type="button"
         className={'time-handle' + (drag?.id === point.id ? ' moving' : '')} data-id={point.id}
         data-empty={!point.value} style={{left:positions[i]}} disabled={locked}
         aria-label={'Передвинуть · ' + point.label} title={point.label}
@@ -129,7 +114,9 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
       </button>)}
     </div>
     <div className="time-labels">
-      {points.map(point => <TimeLabel key={point.id} point={point} locked={locked}
+      {points.map((point,i) => <TimeLabel key={point.id} point={{...point,
+        near:point.near||points.slice(0,i).reverse().find(p=>p.value)?.value||points.find(p=>p.value)?.value||range?.start,
+        after:point.after||(['ready','end','unload'].includes(point.id)?points[i-1]?.value:undefined)}} locked={locked}
         onChange={value => onChange(point.id,value)}/>)}
     </div>
   </div>

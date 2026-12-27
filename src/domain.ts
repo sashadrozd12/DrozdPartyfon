@@ -40,19 +40,25 @@ export function plannedAssembly(job: Job): Span {
 }
 
 // Initial approximation based on the duration from loading to readiness.
-// Round the estimate, never the CRM timestamps or explicitly entered hours.
+export const floorTime=(value:Stamp)=>value?value.slice(0,15)+'0':''
 function estimatedMinutes(job:Job) {
   const setup = spanTime(plannedAssembly(job))
-  return Math.round(setup * 0.6 / 10) * 10
+  return Math.floor(setup * 0.6 / 10) * 10
 }
 
 // Keep the CRM return as a milestone. The final time is the end of unloading.
 export function plannedTeardown(job: Job): Span {
   const start = job.end
+  if(!start){
+    const ref=job.start||job.setup||job.load||job.ready||job.assembly.at(-1)?.end
+    const day=ref?addDays(ref.slice(0,10),1):job.warehouse?.slice(0,10)
+    return day?{start:day+'T00:00',end:day+'T01:00'}:{start:'',end:''}
+  }
   const loading = duration(job.load,job.setup)
   const arrival = duration(start,job.warehouse)
-  const minutes = Math.max(estimatedMinutes(job), arrival + loading)
-  return {start, end: start && minutes ? shiftMinutes(start,minutes) : ''}
+  const minutes = Math.max(60,estimatedMinutes(job), arrival + loading)
+  const end=floorTime(shiftMinutes(start,minutes))
+  return {start,end:duration(start,end)<60?shiftMinutes(end,10):end}
 }
 
 export function returnBoundary(job: Job, span: Span): Stamp {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
+import {createPortal} from 'react-dom'
 import {
   ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarRange, ChartNoAxesGantt,
-  Check, ChevronDown, ChevronRight, LayoutGrid, Plus, Table2, Wallet, X,
+  Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Plus, Table2, Wallet, X,
 } from 'lucide-react'
 import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
 import DatePicker, { type DateRange, dateLabel } from './DatePicker.tsx'
@@ -10,11 +11,13 @@ import { amount, income, money } from './money.ts'
 import { Payment } from './Payment.tsx'
 import type { Job } from './model.ts'
 import './ledger.css'
+import {usePreference} from './preferences'
 
 type Props = {
   jobs: Job[]
   onOpen: (job: Job) => void
   onAdd: () => void
+  onCalendar: () => void
   onPay: (jobs: Job[]) => Promise<void>
   today: string
 }
@@ -85,9 +88,35 @@ function IncomeDetails({data, category, reverse, onOpen, onClose}: {
   </div>
 }
 
-function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
+function Note({job,close,save}:{job:Job;close:()=>void;save:Props['onPay']}){
+  const [editing,edit]=useState(false)
+  const [note,setNote]=useState(job.note)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function submit(){
+    if(busy)return
+    setBusy(true)
+    try{if(note!==job.note)await save([{...job,note}]);close()}
+    catch(e){setError((e as Error).message);setBusy(false)}
+  }
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)close()}
+    window.addEventListener('keydown',key)
+    return ()=>window.removeEventListener('keydown',key)
+  },[close,busy])
+  return createPortal(<div className="shade" onClick={()=>{if(!busy)close()}}>
+    <section className="prefs lg-note" role="dialog" aria-label="Комментарий" aria-modal="true" onClick={e=>e.stopPropagation()}>
+      <header><h2>{job.venue}</h2>{!editing&&<button className="icon-btn" aria-label="Изменить комментарий" onClick={()=>edit(true)}><Pencil/></button>}</header>
+      {editing?<><textarea autoFocus aria-label="Заметка" rows={4} value={note} onChange={e=>setNote(e.target.value)}/>
+        {error&&<p role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy} onClick={submit}>Сохранить</button></>:<p>{note||'Нет комментария'}</p>}
+    </section>
+  </div>,document.getElementById('root')!)
+}
+
+function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote }: {
   row: Row; view: View; max: number; selected: boolean; selecting: boolean
-  onSelect: () => void; onOpen: () => void
+  onSelect: () => void; onOpen: () => void; onNote:()=>void
 }) {
   const {job, first, last, state, hours, minutes} = row
   const due = state === 'due'
@@ -109,7 +138,8 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
     }, 500)}
   }
   return <article className={'lg-row lg-' + state + (selected ? ' lg-picked' : '')}>
-    <button type="button" className="lg-main" onPointerDown={start}
+    <div className="lg-main">
+    <button type="button" aria-label={job.venue} className="lg-open" onPointerDown={start}
       title={stateNames[state]} aria-description={stateNames[state]} aria-pressed={selecting && due ? selected : undefined}
       onKeyDown={e => {
         if (due && e.key === ' ') {
@@ -130,7 +160,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
         }
         held.current = false
       }}
-      disabled={selecting && !due}>
+      disabled={selecting && !due}/>
       <span className="lg-date">{first ? range(first, last) : 'Без даты'}</span>
       <span className="lg-place"><strong>{job.venue}</strong></span>
       {view === 'bars' ? <span className="lg-plot">
@@ -146,19 +176,27 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen }: {
       <span className="lg-duty"><small>Дежурство</small>{job.duty ? hours.duty : '—'}</span>
       <span className="lg-driver"><small>Водитель</small>{job.driver ? <Check aria-label="Да" size={17} strokeWidth={3}/> : '—'}</span>
       <span className="lg-priority"><small>Приоритет</small>{job.projectValue || '—'}</span>
+      <button className="lg-comment" aria-label={'Комментарий · '+job.venue} disabled={selecting} onClick={onNote}>
+        {Array.from(job.note.trim()).slice(0,10).join('')||'—'}
+      </button>
       <span className="lg-price"><small>Цена</small>{price === undefined ? '—' : money(price)}</span>
-    </button>
+    </div>
   </article>
 }
 
-export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
-  const [view, setView] = useState<View>('table')
-  const [reverse, setReverse] = useState(true)
-  const [filter, setFilter] = useState<'unpaid' | 'all' | DateRange>('unpaid')
+export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }: Props) {
+  const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
+  const [reverse, setReverse] = usePreference('reverse',true,v=>typeof v==='boolean')
+  const [filter, setFilter] = usePreference<'unpaid' | 'all' | DateRange>('filter','unpaid',v=>{
+    if(v==='all'||v==='unpaid')return true
+    const valid=(s:unknown)=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))
+    return !!v&&typeof v==='object'&&'from' in v&&'to' in v&&valid(v.from)&&valid(v.to)
+  })
   const [periodOpen, setPeriodOpen] = useState(false)
   const [detail, setDetail] = useState<Category | null>(null)
   const [ids, setIds] = useState<string[]>([])
   const [payment, setPayment] = useState(false)
+  const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
   const dates = typeof filter === 'object' ? filter : undefined
   const source = filter === 'unpaid' ? jobs.filter(j => !j.paidOn) : jobs
@@ -186,6 +224,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
         <b>Выбрано · {selected.length}</b>
         <button className="btn primary" onClick={() => setPayment(true)}>Внести оплату</button>
       </> : <>
+        <button className="icon-btn" onClick={onCalendar} aria-label="К календарю" title="Календарь"><CalendarRange/></button>
         <div className="lg-period" role="group" aria-label="Показать работы">
           <button aria-pressed={filter === 'unpaid'} onClick={() => changePeriod('unpaid')}>Неоплаченные</button>
           <button aria-pressed={filter === 'all'} onClick={() => changePeriod('all')}>Все</button>
@@ -223,17 +262,19 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today }: Props) {
     {detail ? <IncomeDetails data={totals} category={detail} reverse={reverse} onOpen={onOpen} onClose={() => setDetail(null)}/> :
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && view === 'table' && <div className="lg-labels">
-        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Цена</span>
+        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>Цена</span>
       </div>}
       {rows.map(row => {
         const {id} = row.job
         return <JobRow key={id} {...{row, view, max, selecting}} selected={ids.includes(id)}
           onOpen={() => onOpen(row.job)}
+          onNote={()=>setNote(row.job)}
           onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
       })}
       {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
         : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Работ пока нет'}</div>}
     </div>}
+    {note&&<Note job={note} close={()=>setNote(undefined)} save={onPay}/>}
     {payment && <Payment jobs={selected.map(row => row.job)} today={today} onClose={() => setPayment(false)}
       onSave={async updated => {await onPay(updated); setIds([])}}/>}
   </section>

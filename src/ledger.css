@@ -3,7 +3,7 @@
   container-type: inline-size;
   position:relative; flex:1; min-height:0; display:flex; flex-direction:column;
   color:var(--ink); font-size:14px; font-variant-numeric:tabular-nums;
-  --lg-columns: 1.1fr minmax(0,2.6fr) 1.05fr 1.05fr 1fr .85fr minmax(64px,1fr) 1.15fr;
+  --lg-columns: 1.1fr minmax(0,2.6fr) 1.05fr 1.05fr 1fr .85fr minmax(64px,1fr) minmax(88px,1.3fr) 1.15fr;
   --lg-space:clamp(10px,1.45vw,22px);
   --lg-radius:14px;
 }
@@ -114,7 +114,7 @@
 .lg-row+.lg-row {border-top:1px solid var(--line)}
 .lg-row.lg-review {--lg-status:var(--danger)}
 .lg-row.lg-paid {--lg-status:color-mix(in srgb,#139661 80%,var(--ink))}
-.lg-row.lg-due {--lg-status:color-mix(in srgb,#c57a09 80%,var(--ink))}
+.lg-row.lg-due {--lg-status:var(--due-yellow)}
 .lg-row.lg-upcoming {--lg-status:color-mix(in srgb,#4c85e0 80%,var(--ink))}
 .lg-row.lg-active {--lg-status:color-mix(in srgb,#8a54e5 78%,var(--ink))}
 .lg-row.lg-incomplete {--lg-status:var(--muted)}
@@ -126,7 +126,14 @@
   user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
   font-weight:600; font-size:13px; cursor:pointer; line-height:1.35;
 }
-.lg-root .lg-main:disabled {opacity:.55; cursor:default}
+.lg-open {position:absolute;inset:0;width:100%;height:100%;border-radius:10px}
+.lg-main>.lg-comment {position:relative;display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--accent);height:32px;border-radius:8px}
+.lg-comment:disabled {pointer-events:none}
+.lg-main>.lg-comment:hover {background:var(--tint)}
+.lg-note p,.lg-note h2 {white-space:pre-wrap;overflow-wrap:anywhere}
+.lg-note textarea {width:100%;margin-bottom:12px}
+.lg-cards .lg-comment {grid-column:1/-1}
+.lg-root .lg-main:has(.lg-open:disabled) {opacity:.55;cursor:default}
 .lg-main small {display:block; font-size:12px; font-weight:500; color:var(--muted); margin-top:3px}
 .lg-date {font-weight:650}
 .lg-place {min-width:0}
@@ -136,7 +143,7 @@
 .lg-price {font-weight:750; overflow-wrap:anywhere}
 .lg-priority {min-width:0; overflow-wrap:anywhere}
 .lg-driver svg {display:inline-block; vertical-align:middle; color:var(--accent)}
-.lg-root .lg-picked,.lg-root .lg-main:enabled:hover {background:var(--tint)}
+.lg-root .lg-picked,.lg-root .lg-main:hover {background:var(--tint)}
 .lg-root .lg-picked .lg-main {box-shadow:inset 0 0 0 2px var(--accent)}
 .lg-table .lg-main small {display:none}
 .lg-list.lg-cards {
@@ -154,7 +161,7 @@
 .lg-cards .lg-priority {grid-row:1; grid-column:3}
 .lg-cards :is(.lg-setup,.lg-teardown,.lg-duty,.lg-driver) {border-top:1px solid var(--line); padding-top:6px; align-self:stretch}
 .lg-cards :is(.lg-setup,.lg-teardown,.lg-duty,.lg-driver) small {margin:0 0 3px}
-.lg-bars .lg-main {grid-template-columns:1.1fr minmax(0,1.9fr) 3.75fr 1fr .85fr minmax(64px,1fr) 1.2fr}
+.lg-bars .lg-main {grid-template-columns:1.1fr minmax(0,1.9fr) 3.75fr 1fr .85fr minmax(64px,1fr) minmax(75px,1fr) 1.2fr}
 .lg-plot {display:grid; gap:8px}
 .lg-plot>span {display:grid; align-items:center; grid-template-columns:72px 1fr 92px; gap:8px}
 .lg-plot small {margin:0}
@@ -187,7 +194,7 @@
   .lg-income-row span,.lg-detail-head span {font-size:11px}
   .lg-income-row span {min-width:94px}
   .lg-root .lg-income-row {min-height:38px}
-  .lg-root .lg-main,.lg-labels {font-size:11px; padding:10px 12px; gap:7px; --lg-columns:1fr minmax(0,2.1fr) 1.1fr 1.1fr 1fr .85fr minmax(58px,1fr) 1.3fr}
+  .lg-root .lg-main,.lg-labels {font-size:11px; padding:10px 12px; gap:7px; --lg-columns:1fr minmax(0,2.1fr) 1.1fr 1.1fr 1fr .85fr minmax(58px,1fr) minmax(74px,1.2fr) 1.3fr}
   .lg-main small,.lg-plot b {font-size:10px}
   .lg-place strong {font-size:12px}
   .lg-plot>span {grid-template-columns:52px 1fr 65px; gap:5px}
@@ -211,7 +218,7 @@
   .lg-next span {display:none}
   .lg-views button {max-width:30px}
   .lg-next {margin-left:0; gap:4px}
-  .lg-bars .lg-main {grid-template-columns:1fr minmax(0,1.6fr) 3.6fr 1fr .85fr minmax(58px,1fr) 1.2fr}
+  .lg-bars .lg-main {grid-template-columns:1fr minmax(0,1.6fr) 3.6fr 1fr .85fr minmax(58px,1fr) minmax(70px,1fr) 1.2fr}
 }
 @container (max-width: 610px) {
   .lg-root .lg-period button {font-size:11px; gap:4px; padding:0 6px}

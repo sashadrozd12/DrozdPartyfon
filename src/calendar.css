@@ -85,7 +85,6 @@
   --lane:100px;--head:42px;--hours:max(360px,calc(100% - var(--head) - 12px));
   display:flex;align-items:flex-start;overflow:auto;height:100%;min-height:0
 }
-.columns .column-scroll{--hours:max(672px,calc(100% - var(--head) - 12px))}
 .vertical-axis,.column{height:calc(var(--hours) + var(--head) + 12px)}
 .vertical-axis{flex:0 0 56px;position:sticky;left:0;background:var(--paper);z-index:4;font-size:12px;text-align:center;color:var(--muted)}
 .vertical-axis div{height:var(--head);position:sticky;top:0;z-index:1;background:var(--paper)}

@@ -24,6 +24,7 @@ export type Job = Record<Mark, Stamp> & {
   earnings: string
   previousEarnings?: string
   originalPlan?: Record<Mark, Stamp>
+  crmPlan?: Record<Mark, Stamp>
   participation: 'both'|'setup'|'teardown'|'none'
   assembly: Span[]
   teardown?: Span

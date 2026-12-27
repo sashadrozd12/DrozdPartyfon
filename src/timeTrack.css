@@ -67,16 +67,15 @@
 .time-label time { white-space: nowrap; }
 .time-label b { font-size: 16px; color: var(--ink); margin-right: 3px; }
 .time-label em { color: var(--accent); font-style: normal; font-size: 11px; }
-.time-stamp input[type=datetime-local] {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(232px,80cqw);
-  background: var(--paper);
-}
-.time-stamp:first-child input[type=datetime-local] { left: 0; transform: none; }
-.time-stamp:last-child input[type=datetime-local] { left: auto; right: 0; transform: none; }
+.shade.wheel-shade {z-index:100}
+.prefs.wheel-dialog {width:min(380px,100%);padding:14px;overscroll-behavior:contain}
+.wheels {display:grid;grid-template-columns:1.55fr 1fr 1fr;background:var(--bg);border-radius:14px}
+.wheel {touch-action:none;user-select:none;cursor:ns-resize;outline-color:var(--accent)}
+.wheel span {display:block;text-align:center;line-height:40px;color:var(--muted);font-size:15px}
+.wheel span:nth-child(2) {background:var(--tint);font-size:18px;font-weight:700;color:var(--ink)}
+.wheel-dialog footer {margin-top:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.wheel-dialog footer b {margin-left:auto}
+.wheel-dialog .btn {padding:0 10px}
 .compact .time-label { flex-direction: row; gap: 8px; flex-wrap: wrap; min-height: 36px; }
 @container (width < 720px) {
   .time-label { font-size: 11px; }

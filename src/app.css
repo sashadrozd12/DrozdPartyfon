@@ -1,4 +1,5 @@
 :root{
+  --due-yellow:#ffda24;
   font-family:'Manrope Variable',system-ui,sans-serif;
   --bg:color-mix(in srgb,var(--base) 23%,#fbfcfd);
   --paper:color-mix(in srgb,var(--surface) 6%,white);

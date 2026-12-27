@@ -115,12 +115,10 @@
 .ed-read .ed-panel,.ed-actions { border:0; border-radius:16px; padding:18px; gap:14px; }
 .ed-read p,.ed-history article span { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; line-height:1.5; }
 .ed-read dl,.ed-read dd { margin:0; }
-.ed-read dl>div,.ed-times>div,.ed-history article>div { display:flex; gap:8px; align-items:baseline; padding:8px 0; flex-wrap:wrap; overflow-wrap:anywhere; }
-.ed-read dt,.ed-times span,.ed-history time { color:var(--muted); font-size:13px; }
-.ed-read dd,.ed-times b { font-weight:600; margin-left:auto; }
-.ed-times { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr)); gap:0 28px; }
-.ed-times i { background:var(--tone); width:10px; height:10px; border-radius:50%; }
-.ed-times b { font-size:13px; }
+.ed-read dl>div,.ed-history article>div { display:flex; gap:8px; align-items:baseline; padding:8px 0; flex-wrap:wrap; overflow-wrap:anywhere; }
+.ed-read dt,.ed-history time { color:var(--muted); font-size:13px; }
+.ed-read dd { font-weight:600; margin-left:auto; }
+.ed-timeline {overflow-x:auto}
 .ed-history article { padding:11px 0; border-top:1px solid var(--line); }
 .ed-history summary { color:var(--accent); }
 .ed-history article span { flex:1 1 260px; }

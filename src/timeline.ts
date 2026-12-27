@@ -5,6 +5,9 @@ import {dayOf,midnight,offset,pad} from './time.ts'
 export const labels={load:'Загрузка', setup:'Монтаж',  wait:'Ожидание',show:'Ивент',tear:'Демонтаж',back:'Дорога и выгрузка',duty:'Дежурство'}
 export type Phase=keyof typeof labels
 export type Block=Span & {phase:Phase}
+export function fullSchedule(job:Job){
+  return phases({...job,participation:'both'})
+}
 export const phases=(job:Job):Block[]=>{
   const blocks:Block[]=[]
   function add(phase:Phase,start:string,end:string){

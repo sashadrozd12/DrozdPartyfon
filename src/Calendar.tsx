@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
 import type {Day,Job} from './model'
-import {addDays,summary} from './domain'
+import {addDays,floorTime,summary} from './domain'
 import {dateOf,dayOf,days,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
 import {busyRanges,calendarPhases,calendarPlan,clockTime,inDay,labels,startOfWeek,type CalendarPlan,type CalendarRow} from './timeline'
 import {PhaseBar} from './PhaseBar'
 import {SingleDay} from './SingleDay'
 import './calendar.css'
+import {usePreference} from './preferences'
 
 type View='week'|'day'|'month'|'columns'
 type Props={jobs:Job[];today:Day;onOpen:(job:Job)=>void;onAdd:()=>void;onSave:(jobs:Job[])=>Promise<void>}
@@ -64,7 +65,9 @@ function DayDetails({rows,onOpen,onAdd,onSave}:{rows:CalendarRow[]}&Pick<Props,'
           return <label key={field}>{i?'До':'С'} {time(duty[field])}<input type="range" min={0} max={steps}
             value={at(duty[field])===end?steps:Math.round(at(duty[field])/10)} aria-valuetext={time(duty[field])}
             onChange={e=>{
-              const val=Math.min(end,Number(e.target.value)*10)
+              const next=floorTime(offset(j.start,Math.min(end,Number(e.target.value)*10)))
+              const val=at(next)
+              if(val<0)return
               if(i?val<=at(duty.start):val>=at(duty.end))return
               setError('');setDraft({...j,duty:{...duty,[field]:offset(j.start,val)}})
             }}/></label>
@@ -94,13 +97,14 @@ function Month({anchor,today,plans,openDay}:{anchor:string;today:Day;plans:Calen
       {inDay(plans,d).map(row=><MiniJob key={row.job.id} row={row}/>)}
     </button>)}</div>
 }
-export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Props&{initialDay?:Day}){
-  const [view,setView]=useState<View>('week')
+export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLedger}:Props&{initialDay?:Day;onLedger:()=>void}){
+  const [mode,setMode]=usePreference<Exclude<View,'columns'>>('calendar','week',v=>v==='day'||v==='week'||v==='month',initialDay?'week':undefined)
+  const [vertical,setVertical]=usePreference('vertical',false,v=>typeof v==='boolean')
+  const view:View=mode==='month'&&vertical?'columns':mode
   const [selected,setAnchor]=useState<Day|undefined>(initialDay)
   const plans=useMemo(()=>jobs.map(calendarPlan),[jobs])
   const anchor=selected??(view==='week'?startOfWeek(plans,today):today)
   const [clock,setClock]=useState(()=>minskNow())
-  const [vertical,setVertical]=useState(false)
   const strip=useRef<HTMLDivElement>(null)
   const month=view==='month'||view==='columns'
   const byColumn=month?view==='columns':vertical
@@ -121,7 +125,7 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
     const first=shiftMonth(anchor,n),last=numberOf(addDays(shiftMonth(first,1),-1))
     setAnchor(addDays(first,Math.min(last,numberOf(anchor))-1))
   }
-  function openDay(day:string){setAnchor(day);setView('day')}
+  function openDay(day:string){setAnchor(day);setMode('day')}
   return <main className="calendar">
     <div className="cal-tools">
       <div className="cal-nav">
@@ -131,17 +135,17 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay}:Pro
       <SingleDay className="range-title" label="Перейти к дате" value={anchor} onChange={setAnchor}>
         <span>{title}</span><span className="short-title">{shortTitle}</span><ChevronDown/>
       </SingleDay>
-      <button className="btn today-btn" onClick={()=>setAnchor(view==='week'?startOfWeek(plans,today):today)}>Сегодня</button>
+      <button className="btn today-btn" onClick={onLedger}>Работы</button>
       {!month&&<button className="icon-btn direction-btn" onClick={()=>setVertical(!vertical)}
         title={orientationLabel} aria-label={orientationLabel}>{vertical?<Rows3/>:<Columns3/>}</button>}
       <div className="view-tabs">
         <button aria-pressed={view==='day'} onClick={()=>openDay(anchor)}>День</button>
-        <button aria-pressed={view==='week'} onClick={()=>{setAnchor(anchor);setView('week')}}>7 дней</button>
-        <button aria-pressed={month} onClick={()=>{setAnchor(anchor);setView('month')}}>Месяц</button>
+        <button aria-pressed={view==='week'} onClick={()=>{setAnchor(anchor);setMode('week')}}>7 дней</button>
+        <button aria-pressed={month} onClick={()=>{setAnchor(anchor);setMode('month')}}>Месяц</button>
       </div>
       {month&&<div className="view-tabs month-tabs">
-        <button aria-pressed={view==='month'} aria-label="Сетка" onClick={()=>setView('month')}><Grid2X2/></button>
-        <button aria-pressed={view==='columns'} aria-label="Столбцы" onClick={()=>setView('columns')}><Columns3/></button></div>}
+        <button aria-pressed={view==='month'} aria-label="Сетка" onClick={()=>setVertical(false)}><Grid2X2/></button>
+        <button aria-pressed={view==='columns'} aria-label="Столбцы" onClick={()=>setVertical(true)}><Columns3/></button></div>}
     </div>
     <section className={'board '+view+(byColumn?' by-column':'')}>
     {view==='month'?<Month {...{anchor,today,plans,openDay}}/>:byColumn?

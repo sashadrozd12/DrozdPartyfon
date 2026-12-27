@@ -3,6 +3,7 @@ import { milestones, type Job } from './model.ts'
 import { validate } from './domain.ts'
 import { minskNow } from './time.ts'
 import { sessionStorageForAuth } from './sessionStorage.ts'
+import {guestLogin,guestLogout,guestProfile,guestSave,GuestNetworkError,monitorGuest,restoreGuest} from './accounts.ts'
 
 const url = import.meta.env?.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -28,6 +29,7 @@ function database() {
 }
 
 export async function watchLogout(clear: () => void) {
+  if(guestProfile())return monitorGuest(clear)
   const db = await database()
   const { data } = db.auth.onAuthStateChange(event => {
     if (event === 'SIGNED_OUT') clear()
@@ -62,14 +64,19 @@ export async function init(seed: Job[]): Promise<Job[] | null> {
   const { data, error } = await db.auth.getSession()
   if (isAuthRetryableFetchError(error)) throw new SessionLoadError('Не удалось обновить сеанс. Проверьте подключение.')
   if (error) throw new Error('Не удалось проверить сеанс')
-  return data.session ? load(db) : null
+  if(data.session)return load(db)
+  try{return await restoreGuest()}catch(e){
+    if(e instanceof GuestNetworkError)throw new SessionLoadError(e.message)
+    throw e
+  }
 }
 
-export async function login(login: string, password: string): Promise<Job[]> {
+export async function login(login: string, password: string,invite?:string,displayName?:string) {
   // Same login-to-email mapping as the shared Amestat authentication service.
   const name = login.trim().toLowerCase()
   if (!name || !password) throw new Error('Введите логин и пароль')
-  const email = name.includes('@') ? name : name.replace(/[^a-z0-9._-]/g, '-') + '@amestat.invalid'
+  if(invite||name.includes('@'))return guestLogin(name,password,invite,displayName)
+  const email = name.replace(/[^a-z0-9._-]/g, '-') + '@amestat.invalid'
   const db = await database()
   const { error } = await db.auth.signInWithPassword({ email, password })
   if (error) throw new Error('Не удалось войти. Проверьте подключение, логин и пароль')
@@ -128,6 +135,7 @@ export async function save(jobs: Job[]): Promise<Job[]> {
     for (const job of rows) memory.set(job.id, structuredClone(job))
     return rows
   }
+  if(guestProfile())return guestSave(jobs)
   // PostgREST performs the entire batch in a single transaction.
   const rows = jobs.map(job => ({ id: job.id, payload: job }))
   const db = await database()
@@ -139,7 +147,20 @@ export async function save(jobs: Job[]): Promise<Job[]> {
 
 export async function logout(): Promise<void> {
   if (!configured) return
+  if(guestProfile())return guestLogout()
   const db = await database()
   const { error } = await db.auth.signOut({ scope: 'local' })
   if (error) throw new Error('Не удалось завершить сеанс')
+}
+
+export type AdminData={
+  members:{id:string;name:string;email:string;blocked:boolean;created_at:string}[]
+  invites:{id:string;token:string|null;revoked:boolean;created_at:string;used_by:string|null}[]
+}
+export async function adminAction(op:string,args:Record<string,string|boolean>={}):Promise<AdminData>{
+  if(!configured||guestProfile())throw new Error('Нет доступа')
+  const db=await database()
+  const {data,error}=await db.rpc('partyfon_admin',{op,args})
+  if(error)throw new Error(error.code==='23505'?'Адрес уже используется.':'Не удалось выполнить действие. Проверьте подключение и доступ.')
+  return data as AdminData
 }

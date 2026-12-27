@@ -2,19 +2,22 @@ import {useEffect,useRef,useState} from 'react'
 import {Check,ChevronLeft,ChevronRight,Settings2,X,RotateCw,Maximize,Minimize,Rows3} from 'lucide-react'
 import colors from './palette.json'
 import mark from './mark.svg?raw'
+import {readPref,writePref} from './preferences'
 type Palette=typeof colors[number]
 const key='partyfon.theme'
 const phaseKey='partyfon.phasePalette'
 const compactKey='partyfon.compact'
-try {if(localStorage.getItem(compactKey)==='true')document.documentElement.dataset.compact='true'}catch{}
+export function restoreSettings(){
+  document.documentElement.dataset.compact=String(readPref(compactKey)==='true')
+  document.documentElement.dataset.phases=readPref(phaseKey)==='warm'?'warm':'color'
+  applyTheme(currentTheme())
+}
 function applyPhases(value:string) {
   document.documentElement.dataset.phases=value
-  try {localStorage.setItem(phaseKey,value)}catch{}
+  writePref(phaseKey,value)
 }
-try {if(localStorage.getItem(phaseKey)==='warm')document.documentElement.dataset.phases='warm'}catch{}
 export function currentTheme(){
-  let saved=null
-  try {saved=localStorage.getItem(key)}catch{}
+  const saved=readPref(key)
   return colors.find(x=>x.id===saved)??colors.find(x=>x.id==='teal-3')!
 }
 export function applyTheme(p:Palette){
@@ -28,18 +31,18 @@ export function applyTheme(p:Palette){
   const icon=document.querySelector<HTMLLinkElement>('link[rel=icon]')
   if(icon)icon.href='data:image/svg+xml,'+encodeURIComponent(mark.replace('#35d3bd',p.accent)
     .replace('#00686c',p.accent).replace('stroke="white"','stroke="'+p.onAccent+'"'))
-  try {localStorage.setItem(key,p.id)}catch{}
+  writePref(key,p.id)
 }
 function Swatch({p}:{p:Palette}){
   return <i className="swatch" style={{background:'linear-gradient(135deg,'+p.bg+' 50%,'+p.accent+' 50%)'}}/>
 }
-export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}){
+export default function Settings({close,rotate,admin}:{close:()=>void;rotate:()=>void;admin?:()=>void}){
   const [full,setFull]=useState(Boolean(document.fullscreenElement))
   const [compact,setCompact]=useState(document.documentElement.dataset.compact==='true')
   function toggleCompact(){
     const next=String(!compact)
     document.documentElement.dataset.compact=next
-    try {localStorage.setItem(compactKey,next)}catch{}
+    writePref(compactKey,next)
     setCompact(!compact)
   }
   const [error,setError]=useState('')
@@ -51,7 +54,14 @@ export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}
   async function toggleFull(){
     try {
       if(document.fullscreenElement)await document.exitFullscreen()
-      else await document.documentElement.requestFullscreen()
+      else {
+        await document.documentElement.requestFullscreen()
+        if(matchMedia('(pointer:coarse)').matches&&document.documentElement.dataset.angle==='90'&&innerHeight>innerWidth){
+          // Prefer real landscape for the system keyboard. CSS rotation remains the fallback.
+          const orientation=screen.orientation as ScreenOrientation & {lock?:(value:'landscape')=>Promise<void>}
+          try{await orientation?.lock?.('landscape')}catch{/* Not supported by every browser. */}
+        }
+      }
       setError('')
     }catch{setError('Браузер не разрешил полноэкранный режим.')}
   }
@@ -84,6 +94,7 @@ export default function Settings({close,rotate}:{close:()=>void;rotate:()=>void}
         </button>
         <button className="pref-open" onClick={rotate}><RotateCw/>Повернуть на 90°</button>
         <button className="pref-open" onClick={toggleFull}>{full?<><Minimize/>Выйти из полноэкранного режима</>:<><Maximize/>На весь экран</>}</button>
+        {admin&&<button className="pref-open" onClick={admin}><Settings2/>Администрирование<ChevronRight/></button>}
         {error&&<p role="alert">{error}</p>}</>:
         <div className="choices">{options.map(p=><button key={p.id} onClick={()=>pick(p)}
           onPointerDown={e=>{if(step!=='groups'){e.currentTarget.setPointerCapture(e.pointerId);timer.current=window.setTimeout(()=>{pick(p);hide(true)},480)}}}

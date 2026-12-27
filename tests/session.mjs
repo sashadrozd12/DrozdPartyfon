@@ -16,6 +16,9 @@ const unauthorized = []
 let token
 let now = Date.now()
 let failOwnerOnce = false
+const guest={id:crypto.randomUUID(),email:'guest@test.invalid',name:'Тест',created_at:new Date().toISOString(),blocked:false}
+const invitation={id:crypto.randomUUID(),token:crypto.randomUUID(),created_at:guest.created_at,revoked:false,used_by:null}
+let guestToken
 
 function issueToken() {
   const expires_at = Math.floor(now / 1000) + 3600
@@ -44,6 +47,18 @@ async function intercept(route, origin) {
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
   if (req.headers().apikey !== key) return reject()
   const ok = json => route.fulfill({ headers, json })
+  if(u.pathname==='/rest/v1/rpc/partyfon_guest'){
+    const {op,args}=req.postDataJSON()
+    if(op==='register'&&args.email===guest.email&&args.invite===invitation.token&&args.password===password){
+      guestToken=crypto.randomUUID()
+      return ok({id:guest.id,token:guestToken})
+    }
+    if(args.token!==guestToken||!guestToken)return ok('denied')
+    if(op==='load')return ok({id:guest.id,jobs:[]})
+    if(op==='check')return ok(guest.id)
+    if(op==='logout')return ok(true)
+    return reject()
+  }
   if (req.method() === 'POST' && u.pathname === '/auth/v1/token') {
     const body = req.postDataJSON()
     const grant = u.searchParams.get('grant_type')
@@ -56,6 +71,13 @@ async function intercept(route, origin) {
   }
   if (!token || token.expires_at * 1000 <= now ||
       req.headers().authorization !== 'Bearer ' + token.access_token) return reject()
+  if(u.pathname==='/rest/v1/rpc/partyfon_admin'){
+    const {op,args}=req.postDataJSON()
+    if(op==='block')guest.blocked=args.blocked
+    if(op==='edit')guest.name=args.name
+    if(op==='revoke')invitation.revoked=true
+    return ok({members:[guest],invites:op==='list'?[]:[invitation]})
+  }
   if (u.pathname === '/rest/v1/rpc/partyfon_is_owner' && req.method() === 'POST') {
     requests.owner++
     if (failOwnerOnce) {
@@ -195,6 +217,53 @@ try {
   await launch(async ({ button }) => button('Войти').waitFor(), true)
   assert.deepEqual(requests, { password: 2, refresh: 1, owner: 7, jobs: 6, logout: 2 })
   console.log('Passed IndexedDB-only restart and logout')
+  await launch(async ctx=>{
+    const {page,button}=ctx
+    await signIn(ctx)
+    await button('Меню').click()
+    await button('Настройки').click()
+    await button('Администрирование').click()
+    await button('Изменить · '+guest.email).click()
+    await page.getByLabel('Имя',{exact:true}).fill('Профиль')
+    await button('Сохранить').click()
+    await page.getByText('Профиль',{exact:true}).waitFor()
+    await button('Заблокировать · '+guest.email).click()
+    await button('Разблокировать · '+guest.email).click()
+    await button('Создать ссылку').click()
+    await button('Копировать').click()
+    assert.ok((await page.locator('.admin-link input').inputValue()).endsWith('#invite='+invitation.token))
+    await button('Отозвать').click()
+    await page.getByText('Отозвано').waitFor()
+    await button('Закрыть').click()
+    await button('Администрирование').waitFor()
+    await button('Закрыть').click()
+    await signOut(button)
+  })
+  invitation.token=crypto.randomUUID()
+  invitation.revoked=false
+  await launch(async({page,button})=>{
+    await page.goto(url+'?test=registration#invite='+invitation.token)
+    await page.getByLabel('Имя',{exact:true}).fill(guest.name)
+    await page.getByLabel('Электронная почта',{exact:true}).fill(guest.email)
+    await page.getByLabel('Пароль',{exact:true}).fill(password)
+    await button('Зарегистрироваться').click()
+    await button('Календарь').waitFor()
+    assert.equal(new URL(page.url()).hash,'')
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'0')
+    await button('Меню').click()
+    await button('Настройки').click()
+    await button('Повернуть на 90°').click()
+    assert.equal(await button('Администрирование').count(),0)
+  })
+  await launch(async({page,button})=>{
+    await button('Календарь').waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'90')
+    guestToken=undefined
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    await button('Войти').waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-angle'),'180')
+  })
+  console.log('Passed administration, invitation, guest isolation, rotation, session revocation')
 } finally {
   try { await server?.close() } finally { await temp.remove() }
 }

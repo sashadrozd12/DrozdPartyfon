@@ -1,8 +1,9 @@
-import { ChevronDown, ClipboardPaste, Pencil } from 'lucide-react'
+import { ChevronDown, ClipboardPaste } from 'lucide-react'
 import { summary } from './domain.ts'
 import { joinsSetup, joinsTeardown, type Job, type Span, type StaffMember } from './model.ts'
 import { StaffList } from './Staff.tsx'
-import { labels, phases } from './timeline.ts'
+import { labels, fullSchedule } from './timeline.ts'
+import { TimeTrack } from './TimeTrack.tsx'
 import { amount, money } from './money.ts'
 
 const names:Record<string,string>={
@@ -43,37 +44,39 @@ export function History({job}:{job:Job}){
   </details>
 }
 
-export function JobDetails({job,onEdit,onSupplement}:{job:Job;onEdit:()=>void;onSupplement:()=>void}){
+export function JobDetails({job,onSupplement}:{job:Job;onSupplement:()=>void}){
   const totals=summary(job)
+  const blocks=fullSchedule(job)
+  const points=blocks.flatMap((b,i)=>[
+    {id:i+'-start',label:labels[b.phase],value:b.start},
+    {id:i+'-end',label:({load:'Загружено',setup:'Готовность',wait:'Конец ожидания',show:'Конец ивента',tear:'Демонтировано',back:'Конец выгрузки',duty:'Смена окончена'})[b.phase],value:b.end},
+  ]).sort((a,b)=>a.value.localeCompare(b.value)).filter((p,i,list)=>list[i+1]?.value!==p.value)
   const facts=[
     ...(joinsSetup(job)?[['Монтаж',totals.setup]]:[]),
     ...(joinsTeardown(job)?[['Демонтаж',totals.teardown]]:[]),
     ...(job.duty?[['Дежурство',totals.duty]]:[]),
-    ['Водитель',job.driver?'Да':'—'],
+    ...(job.driver?[['Водитель','Да']]:[]),
   ]
   return <div className="ed-scroll">
     <div className="ed-layout ed-read">
       <section className="ed-panel ed-main">
         <div className="ed-row"><h3>{job.venue}</h3><span>{job.address}</span></div>
-        <div className="ed-row ed-totals">{facts.map(([name,total])=><span key={name}>{name} <b>{total}</b></span>)}</div>
-        <div className="ed-times">{phases(job).map((part,i)=><div key={i}>
-          <i className={'phase-'+part.phase}/><span>{labels[part.phase]}</span><b>{span(part)}</b>
-        </div>)}</div>
+        {!!facts.length&&<div className="ed-row ed-totals">{facts.map(([name,total])=><span key={name}>{name} <b>{total}</b></span>)}</div>}
+        {!!blocks.length&&<div className="ed-timeline"><TimeTrack locked points={points} blocks={blocks} onChange={()=>{}}/></div>}
       </section>
-      <section className="ed-panel ed-info">
-        <dl>{['projectValue','earnings','paidOn'].map(k=><div key={k}><dt>{names[k]}</dt><dd>{value(k,job[k as keyof Job])}</dd></div>)}</dl>
+      {(job.projectValue||job.earnings||job.paidOn||job.description||job.note||job.paymentChange)&&<section className="ed-panel ed-info">
+        <dl>{(['projectValue','earnings','paidOn'] as const).filter(k=>job[k]).map(k=><div key={k}><dt>{names[k]}</dt><dd>{value(k,job[k])}</dd></div>)}</dl>
         {job.paymentChange==='cancelled'&&!job.paidOn&&<small>Оплата отменена</small>}
         {job.description&&<><h3>Описание</h3><p>{job.description}</p></>}
         {job.note&&<details><summary>Заметка<ChevronDown/></summary><p>{job.note}</p></details>}
-      </section>
-      <section className="ed-panel">
+      </section>}
+      {(job.mass||job.power||job.volume||job.crew||job.staff?.length)?<section className="ed-panel">
         <h3>Объём работы</h3>
-        <dl>{(['mass','power','volume'] as const).map(k=><div key={k}><dt>{names[k]}</dt><dd>{job[k]||'—'}</dd></div>)}</dl>
-        <StaffList job={job}/>
-      </section>
+        <dl>{(['mass','power','volume'] as const).filter(k=>job[k]).map(k=><div key={k}><dt>{names[k]}</dt><dd>{job[k]}</dd></div>)}</dl>
+        {!!(job.crew||job.staff?.length)&&<StaffList job={job}/>}
+      </section>:null}
       <section className="ed-panel ed-actions">
         <div className="ed-row">
-          <button className="btn" onClick={onEdit}><Pencil/>Изменить</button>
           <button className="btn" onClick={onSupplement}><ClipboardPaste/>Дополнить</button>
         </div>
         <History job={job}/>

@@ -96,14 +96,14 @@ test('confirming the schedule uses edited milestones once, preserving personal o
 
 test('forecast covers a late return plus unloading, ignores impossible arrival and never moves the show',()=>{
   const same={...job,warehouse:job.end}
-  assert.deepEqual(plannedTeardown(same),{start:job.end,end:'2031-02-03T08:50'})
-  assert.equal(summary(same).teardown,'10 ч 50 мин')
+  assert.deepEqual(plannedTeardown(same),{start:job.end,end:'2031-02-03T08:40'})
+  assert.equal(summary(same).teardown,'10 ч 40 мин')
   assert.equal(validate({...same,warehouse:job.start}),'')
   assert.deepEqual(plannedTeardown({...same,warehouse:job.start}),plannedTeardown(same))
   assert.equal(plannedTeardown({...same,warehouse:'2031-02-03T10:00'}).end,'2031-02-03T12:00')
   assert.equal(intersects(same,'2031-02-03','2031-02-03'),true)
   assert.equal(finalize(same).teardown?.end,plannedTeardown(same).end)
-  assert.equal(summary(finalize(same)).teardown,'10,83 ч')
+  assert.equal(summary(finalize(same)).teardown,'10,67 ч')
 })
 
 test('biweekly payout date advances on Thursday including over New Year', () => {
@@ -128,4 +128,8 @@ test('batches are atomic and paid work remains editable with recorded changes', 
   await assert.rejects(save([saved[0]]),/изменилась/)
   await save([{ ...changed, paidOn:undefined,paymentChange: 'cancelled' }])
   assert.equal((await init([]))?.[0].paidOn, undefined)
+})
+test('missing show end uses midnight after the event or setup day',()=>{
+  assert.deepEqual(plannedTeardown({...job,end:''}),{start:'2031-02-03T00:00',end:'2031-02-03T01:00'})
+  assert.deepEqual(plannedTeardown({...job,start:'',end:''}),{start:'2031-02-02T00:00',end:'2031-02-02T01:00'})
 })

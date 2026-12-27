@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {busyRanges,calendarPlan,daily,inDay,phases,startOfWeek} from '../src/timeline.ts'
+import {busyRanges,calendarPlan,daily,inDay,phases,startOfWeek,fullSchedule} from '../src/timeline.ts'
 import {parseJob} from '../src/parse.ts'
 import {offset,days,rangeLabel} from '../src/time.ts'
 import {summary} from '../src/domain.ts'
@@ -13,7 +13,7 @@ test('split across New Year keeps the display and accounting consistent',()=>{
   assert.deepEqual(daily(plan,dec).map(p=>p.to-p.from),[120,840])
   assert.deepEqual(daily(plan,jan).map(p=>[p.phase,p.to-p.from]),[['setup',120],['tear',120]])
   assert.deepEqual(busyRanges(daily(plan,jan)),['00:00 – 02:00','22:00 – 24:00'])
-  assert.deepEqual(daily(plan,'2033-01-02').map(p=>[p.phase,p.to-p.from]),[['tear',410],['back',120]])
+  assert.deepEqual(daily(plan,'2033-01-02').map(p=>[p.phase,p.to-p.from]),[['tear',400],['back',120]])
   assert.equal(summary(work).setup,'18 ч')
   assert.equal(offset(work.load,18*60),work.ready)
   assert.equal(rangeLabel(dec,7),'31 декабря 2032 – 6 января 2033')
@@ -26,6 +26,7 @@ test('actual assembly takes precedence over reserve and preserves breaks',()=>{
 })
 test('excluded stages do not occupy space or generate phantom days',()=>{
   const teardown={...work,participation:'teardown' as const}
+  assert.deepEqual(fullSchedule(teardown),phases(work))
   assert.deepEqual(daily(calendarPlan(teardown),'2032-12-31'),[])
   assert.deepEqual(phases(teardown).map(p=>p.phase),['tear','back'])
   assert.deepEqual(phases({...work,participation:'setup'}).map(p=>p.phase),['load','setup'])
@@ -58,7 +59,7 @@ test('calendar skips a whole free day and only fills the actual part of an overn
   const booked=calendarPlan({...j,duty})
   assert.deepEqual(daily(booked,'2033-01-01').map(p=>[p.phase,p.from,p.to]),[['duty',1335,1440]])
   assert.equal(startOfWeek([booked],'2033-01-01'),'2032-12-31')
-  assert.deepEqual(busyRanges(daily(booked,'2033-01-02')),['00:00 – 00:45','03:00 – 06:40'])
+  assert.deepEqual(busyRanges(daily(booked,'2033-01-02')),['00:00 – 00:45','03:00 – 06:30'])
   const onlyDuty=calendarPlan({...j,duty,participation:'none'})
   assert.equal(onlyDuty.first,'2033-01-01')
   assert.deepEqual(busyRanges(daily(onlyDuty,'2033-01-02')),['00:00 – 00:45'])
@@ -66,7 +67,7 @@ test('calendar skips a whole free day and only fills the actual part of an overn
 })
 
 test('incomplete work has a dated marker without turning the whole event into a shift',()=>{
-  const partial=calendarPlan({...parseJob(),start:work.start})
+  const partial=calendarPlan({...parseJob(),start:work.start,participation:'setup'})
   assert.equal(partial.first,'2033-01-01')
   assert.equal(inDay([partial],'2033-01-01')[0].mark,work.start)
   assert.deepEqual(daily(partial,'2033-01-01'),[])

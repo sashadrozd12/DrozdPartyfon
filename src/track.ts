@@ -1,4 +1,10 @@
 import type {Stamp} from './model.ts'
+import {addDays} from './domain.ts'
+
+export function wheelStamp(day:string,hour:number,minute:number,after?:Stamp){
+  const time='T'+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')
+  return (after&&day===after.slice(0,10)&&day+time<after?addDays(day,1):day)+time
+}
 
 export type TrackPoint = {
   id: string
@@ -8,6 +14,8 @@ export type TrackPoint = {
   min?: Stamp
   max?: Stamp
   hint?: string
+  near?: Stamp
+  after?: Stamp
 }
 
 export const minutes = (value: Stamp) => Date.parse(value + 'Z') / 60000
@@ -35,10 +43,13 @@ export function movedStamp(points: TrackPoint[], index: number, anchor: number,
     upper = Math.min(upper,anchor < boundary ? Math.max(anchor,previous) : previous)
   }
   if (lower > upper) return
-  const snapped = typeof movement === 'number' ? Math.round((anchor + movement) / step) * step
+  const snapped = typeof movement === 'number' ? Math.floor((anchor + movement) / step) * step
     : movement === 'previous' ? (Math.ceil(anchor / step) - 1) * step
     : (Math.floor(anchor / step) + 1) * step
-  const value = Math.max(lower, Math.min(upper, snapped))
+  const low=Math.ceil(lower/step)*step, high=Math.floor(upper/step)*step
+  if(low>high)return point.value
+  const value = Math.max(low, Math.min(high, snapped))
+  if((movement==='next'&&value<anchor)||(movement==='previous'&&value>anchor))return point.value
   if (!Number.isFinite(value)) return
   if (!point.value && value === anchor) return ''
   return new Date(value * 60000).toISOString().slice(0,16)

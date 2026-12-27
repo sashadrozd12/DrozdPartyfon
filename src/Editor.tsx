@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, ClipboardPaste, 
 import { joinsSetup, joinsTeardown, milestones, type Job, type Mark, type Span } from './model.ts'
 import { summary, showEvent, validate, duration, stateNames, status, findDuplicate, plannedAssembly, plannedTeardown, finalize } from './domain.ts'
 import { minskToday } from './time.ts'
-import { parseJob, supplementJob } from './parse.ts'
+import { parseJob, importJob, supplementJob } from './parse.ts'
 import { StaffList } from './Staff.tsx'
 import { History, JobDetails, fieldNames, fieldValue } from './JobDetails.tsx'
 import { Payment } from './Payment.tsx'
@@ -38,7 +38,7 @@ function Schedule({ data, blocks, change }: {
   }
   if(joinsSetup(data)){
     mark(fallback?'setup':'load',first.start,{max:fallback?undefined:data.setup})
-    mark('ready',first.end,{min:data.setup})
+    mark('ready',first.end,{min:data.setup,near:data.setup||first.start||data.start||data.end||tear.start})
     secondary.push(fallback?'load':'setup')
   }
   if(showEvent(data)){
@@ -46,7 +46,7 @@ function Schedule({ data, blocks, change }: {
     mark('end',data.end)
   }
   if(joinsTeardown(data)){
-    mark('tearStart',tear.start)
+    mark('tearStart',tear.start,{near:data.end||data.start||first.end||first.start||data.warehouse})
     mark('unload',tear.end,{hint:!data.teardown && tear.end?'Прогноз':undefined})
     secondary.push('warehouse')
   }
@@ -56,7 +56,9 @@ function Schedule({ data, blocks, change }: {
     {!!secondary.length && <details className="ed-secondary">
       <summary>{secondary.map(id=>labels[id]).join(' · ')} <ChevronDown size={16}/></summary>
       <div className="ed-location">
-        {secondary.map(id => <TimeLabel key={id} point={{id,label:labels[id],value:data[id]}}
+        {secondary.map(id => <TimeLabel key={id} point={{id,label:labels[id],value:data[id],
+          near:id==='warehouse'?tear.start||data.end||first.start:first.start||first.end||data.start||tear.start,
+          after:id==='warehouse'?tear.start:id==='setup'?data.load:undefined}}
           locked={false} onChange={value => change(id,value)}/>)}
       </div>
     </details>}
@@ -110,7 +112,7 @@ function Import({ open, onClose }: { open: (job: Job) => void; onClose: () => vo
           onChange={e => setText(e.target.value)}/>
         <div className="ed-import-actions">
           <button className="btn" onClick={() => open(parseJob())}><NotebookPen size={17}/>Ввести вручную</button>
-          <button className="btn primary" disabled={!text.trim()} onClick={() => open(parseJob(text))}>Проверить <ArrowRight size={17}/></button>
+          <button className="btn primary" disabled={!text.trim()} onClick={() => open(importJob(text))}>Проверить <ArrowRight size={17}/></button>
         </div>
       </div>
     </div>
@@ -184,7 +186,7 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
   // Derived spans are for display. Only a personal edit or confirmation
   // materializes them, so an ordinary save keeps the forecast responsive.
   const assembly = data.assembly.length ? data.assembly : [plannedAssembly(data)]
-  const state = job ? stateNames[status(job, minskToday())] + (job.paidOn ? ' · ' + day(job.paidOn) : '') : ''
+  const state = job ? stateNames[status(job, minskToday())] : ''
   function patch(changes: Partial<Job>) {
     setError('')
     setDuplicate(undefined)
@@ -235,10 +237,11 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
       {state && <span className="ed-state">{state}</span>}
       {editing && !data.confirmed && job && <button className="btn" disabled={busy || !!duplicate} onClick={() => save(true)}><CheckCheck size={17}/>Завершить</button>}
       {editing && <button className="btn primary" disabled={busy || !!duplicate} onClick={() => save(false)}>{busy ? 'Сохранение…' : 'Готово'}</button>}
-      {!editing && <button className="btn primary" onClick={()=>setPaying(true)}>{data.paidOn?'Изменить оплату':'Внести оплату'}</button>}
+      {!editing && <button className={data.paidOn?'btn primary':'btn'} onClick={()=>setEditing(true)}>Изменить</button>}
+      {!editing && !data.paidOn && <button className="btn primary" onClick={()=>setPaying(true)}>Внести оплату</button>}
     </header>
     {paying && <Payment jobs={[data]} today={minskToday()} onSave={rows=>onSave(rows[0])} onClose={()=>setPaying(false)}/>}
-    {!editing && <JobDetails job={data} onEdit={()=>setEditing(true)} onSupplement={()=>setSupplementing(true)}/>}
+    {!editing && <JobDetails job={data} onSupplement={()=>setSupplementing(true)}/>}
     {error && <div role="alert" className="ed-error">{error}</div>}
     {duplicate && <div className="ed-row ed-duplicate" role="alert">
       <span>Возможный дубль · {duplicate.match.venue} · {day(data.start && duplicate.match.start ? duplicate.match.start : duplicate.match.load)}</span>
@@ -288,6 +291,7 @@ export default function Editor({ job, jobs, onSave, onClose }: Props) {
             <label>Приоритет проекта<input placeholder="—" value={data.projectValue ?? ''} onChange={e => patch({projectValue:e.target.value})}/></label>
             <label>Цена, BYN<input inputMode="decimal" placeholder="—" value={data.earnings} onChange={e => patch({earnings:e.target.value})}/></label>
           </div>
+          {data.paidOn && <button type="button" className="btn" onClick={()=>setPaying(true)}>Изменить оплату</button>}
           {data.previousEarnings !== undefined && <small className="ed-previous">Прежняя сумма · {data.previousEarnings ? data.previousEarnings + ' BYN' : 'не указана'}</small>}
           {data.paymentChange && <small>{data.paymentChange === 'cancelled' ? 'Оплата отменена' : 'Дата оплаты изменена'}</small>}
         </section>

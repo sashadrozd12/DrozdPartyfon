@@ -1,4 +1,6 @@
 import type { Job, StaffMember, Stamp } from './model.ts'
+import {milestones} from './model.ts'
+import {floorTime} from './domain.ts'
 
 // crypto.randomUUID is unavailable on a phone previewing an HTTP LAN address.
 export function uuid() {
@@ -118,6 +120,13 @@ export function parseJob(raw = '', suggestVenue = true): Job {
   }
 }
 
+export function importJob(raw:string,suggestVenue=true){
+  const job=parseJob(raw,suggestVenue)
+  job.crmPlan=Object.fromEntries(milestones.map(k=>[k,job[k]])) as Job['crmPlan']
+  for(const key of milestones)job[key]=floorTime(job[key])
+  return job
+}
+
 /** Update each named person once; repeated anonymous positions keep their count. */
 export function mergeStaff(existing: StaffMember[], incoming: StaffMember[]): StaffMember[] {
   const result = existing.map(person => ({...person}))
@@ -141,7 +150,7 @@ export function mergeStaff(existing: StaffMember[], incoming: StaffMember[]): St
 
 /** Only explicitly supplied, nonempty CRM fields can replace existing values. */
 export function supplementJob(job: Job, raw: string): Partial<Job> {
-  const incoming = parseJob(raw,false)
+  const incoming = importJob(raw,false)
   const patch: Partial<Job> = {}
   const fields = ['venue','address','description','mass','power','volume','load','setup','ready','start','end','warehouse'] as const
   for (const key of fields) {

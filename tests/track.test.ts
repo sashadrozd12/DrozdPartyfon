@@ -1,6 +1,14 @@
 import {strict as assert} from 'node:assert'
 import {test} from 'node:test'
-import {minutes,movedStamp} from '../src/track.ts'
+import {minutes,movedStamp,wheelStamp} from '../src/track.ts'
+import {importJob} from '../src/parse.ts'
+
+test('import preserves raw CRM data, rounds down and rolls overnight across years',()=>{
+  const j=importJob('Дата окончания ивента 31.12.2031 23:59')
+  assert.equal(j.end,'2031-12-31T23:50')
+  assert.equal(j.crmPlan?.end,'2031-12-31T23:59')
+  assert.equal(wheelStamp('2031-12-31',1,0,j.end),'2032-01-01T01:00')
+})
 
 const start = {id:'start',label:'Начало',value:'2027-01-03T23:59'}
 const end = {id:'end',label:'Конец',value:'2027-01-04T00:29'}
@@ -10,8 +18,8 @@ test('drag snaps across midnight and preserves exact limits and untouched CRM ti
   const points = [start,{...start,value:''},end]
   assert.equal(movedStamp(points,0,tick,0,false),start.value)
   assert.equal(movedStamp(points,0,tick,11,false),'2027-01-04T00:10')
-  assert.equal(movedStamp(points,0,tick,100,false),end.value)
-  assert.equal(movedStamp([{...start,max:'2027-01-04T00:05'}],0,tick,12,false),'2027-01-04T00:05')
+  assert.equal(movedStamp(points,0,tick,100,false),'2027-01-04T00:20')
+  assert.equal(movedStamp([{...start,max:'2027-01-04T00:05'}],0,tick,12,false),'2027-01-04T00:00')
 })
 
 test('drag and arrow keys move off-grid times onto absolute ten-minute marks', () => {
@@ -28,13 +36,13 @@ test('drag and arrow keys move off-grid times onto absolute ten-minute marks', (
 
 test('personal ranges stay positive, clip to show bounds and preserve empty placeholders', () => {
   const points = [{...start,min:start.value},{...end,max:end.value}]
-  assert.equal(movedStamp(points,0,tick,-100,true),start.value)
+  assert.equal(movedStamp(points,0,tick,-100,true),'2027-01-04T00:00')
   assert.equal(movedStamp(points,0,tick,100,true),'2027-01-04T00:20')
   assert.equal(movedStamp(points,1,tick+30,-100,true),'2027-01-04T00:00')
-  assert.equal(movedStamp(points,1,tick+30,100,true),end.value)
+  assert.equal(movedStamp(points,1,tick+30,100,true),'2027-01-04T00:20')
   const blank = [{...start,value:''},{...end,value:''}]
   assert.equal(movedStamp(blank,0,tick,0,true),'')
-  assert.equal(movedStamp(blank,0,tick,10,true),'2027-01-04T00:10')
+  assert.equal(movedStamp(blank,0,tick,10,true),'2027-01-04T00:00')
 })
 
 test('a short personal range keeps its exact endpoints when a step would cross them', () => {
