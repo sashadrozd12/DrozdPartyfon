@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines,BookOpen,CalendarRange,Ellipsis,Layers3,LogOut,Plus,Settings2,X} from 'lucide-react'
+import {AudioLines,BookOpen,BriefcaseBusiness,CalendarRange,Ellipsis,LogOut,Plus,Settings2,X} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './app.css'
 import Calendar from './Calendar'
@@ -203,7 +203,7 @@ function App(){
         <Logo/>
         <nav>
           <button aria-pressed={page==='calendar'} onClick={()=>select('calendar')}><CalendarRange/>Календарь</button>
-          <button aria-pressed={page==='ledger'} onClick={()=>select('ledger')}><Layers3/>Учёт работ</button>
+          <button aria-pressed={page==='ledger'} onClick={()=>select('ledger')}><BriefcaseBusiness/>Учёт работ</button>
         </nav>
         <div className="header-right">
           {!configured&&<span className="demo" title="Пример с вымышленными данными. Изменения хранятся до перезагрузки.">Демо</span>}
@@ -211,9 +211,7 @@ function App(){
           <div className="menu-anchor" ref={menu}>
             <button className="icon-btn menu-toggle" aria-label="Меню" aria-expanded={popup==='menu'} onClick={()=>pop(popup==='menu'?null:'menu')}><Ellipsis/></button>
             {popup==='menu'&&<div className="app-menu">
-              <button onClick={()=>{setFocus(undefined);setResetDate(n=>n+1);select('calendar')}}><CalendarRange/>Сегодня</button>
-              <button onClick={add}><Plus/>Добавить работу</button>
-              <button onClick={()=>select(page==='ledger'?'calendar':'ledger')}>{page==='ledger'?<><CalendarRange/>Календарь</>:<><Layers3/>Учёт работ</>}</button>
+              {page==='calendar'&&<button onClick={()=>{setFocus(undefined);setResetDate(n=>n+1);pop(null)}}><CalendarRange/>Сегодня</button>}
               <button onClick={()=>dialog('tutorial')}><BookOpen/>Туториал</button>
               <button onClick={()=>dialog('settings')}><Settings2/>Настройки</button>
               {configured?<button onClick={signOut}><LogOut/>Выйти</button>:<p>Демо. Изменения действуют до перезагрузки страницы.</p>}

@@ -49,6 +49,15 @@
   grid-auto-columns: minmax(0,1fr);
   align-items: start;
 }
+.time-track.wrapped .time-rail { height: 36px; }
+.time-track.wrapped .time-labels {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,100px),1fr));
+  row-gap: 8px;
+}
+.time-label:disabled span { max-width: 100%; overflow-wrap: anywhere; }
+.time-label:disabled time { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 4px; }
+.time-label:disabled time b { margin: 0; }
 .time-stamp { min-width: 0; position: relative; display: block; }
 .time-stamp:focus-within { z-index: 2; }
 .time-label {

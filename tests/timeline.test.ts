@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {busyRanges,calendarPlan,daily,inDay,phases,startOfWeek,fullSchedule} from '../src/timeline.ts'
+import {busyRanges,calendarPlan,daily,inDay,phases,startOfWeek} from '../src/timeline.ts'
 import {parseJob} from '../src/parse.ts'
 import {offset,days,rangeLabel} from '../src/time.ts'
 import {summary} from '../src/domain.ts'
@@ -26,7 +26,7 @@ test('actual assembly takes precedence over reserve and preserves breaks',()=>{
 })
 test('excluded stages do not occupy space or generate phantom days',()=>{
   const teardown={...work,participation:'teardown' as const}
-  assert.deepEqual(fullSchedule(teardown),phases(work))
+  assert.deepEqual(calendarPlan(teardown).blocks.map(b=>b.phase),['tear','back'])
   assert.deepEqual(daily(calendarPlan(teardown),'2032-12-31'),[])
   assert.deepEqual(phases(teardown).map(p=>p.phase),['tear','back'])
   assert.deepEqual(phases({...work,participation:'setup'}).map(p=>p.phase),['load','setup'])

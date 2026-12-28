@@ -118,7 +118,7 @@
 .ed-read dl>div,.ed-history article>div { display:flex; gap:8px; align-items:baseline; padding:8px 0; flex-wrap:wrap; overflow-wrap:anywhere; }
 .ed-read dt,.ed-history time { color:var(--muted); font-size:13px; }
 .ed-read dd { font-weight:600; margin-left:auto; }
-.ed-timeline {overflow-x:auto}
+.ed-timeline {min-width:0}
 .ed-history article { padding:11px 0; border-top:1px solid var(--line); }
 .ed-history summary { color:var(--accent); }
 .ed-history article span { flex:1 1 260px; }

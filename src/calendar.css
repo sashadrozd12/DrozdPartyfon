@@ -44,7 +44,6 @@
 .job-label{position:absolute;top:calc(50% - (var(--bar) + var(--caption))/2);display:flex;align-items:center;gap:6px;max-width:95%;height:var(--caption);padding:0 4px 4px 0;white-space:nowrap;line-height:1.3}
 .job-label b{font-size:clamp(12px,1.05cqw,16px);font-weight:760;text-overflow:ellipsis;overflow:hidden}
 .job-label small{font-size:12px;color:var(--muted);font-weight:550;margin-left:6px;overflow:hidden;text-overflow:ellipsis}
-.bars .phase-duty{color:white}
 .job-label svg{color:var(--muted);height:14px;width:14px}
 .bars{position:absolute;left:0;right:0;top:calc(50% + (var(--caption) - var(--bar))/2);height:var(--bar)}
 .bars .segment{pointer-events:auto}
@@ -82,16 +81,17 @@
 .day.by-column{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
 .day.by-column .details-list{overflow:auto;align-content:start;border-left:1px solid var(--line)}
 .column-scroll{
-  --lane:100px;--head:42px;--hours:max(360px,calc(100% - var(--head) - 12px));
+  --lane:100px;--axis-width:56px;--head:42px;--hours:max(360px,calc(100% - var(--head) - 12px));
   display:flex;align-items:flex-start;overflow:auto;height:100%;min-height:0
 }
 .vertical-axis,.column{height:calc(var(--hours) + var(--head) + 12px)}
-.vertical-axis{flex:0 0 56px;position:sticky;left:0;background:var(--paper);z-index:4;font-size:12px;text-align:center;color:var(--muted)}
+.vertical-axis{flex:0 0 var(--axis-width);position:sticky;left:0;background:var(--paper);z-index:4;font-size:12px;text-align:center;color:var(--muted)}
 .vertical-axis div{height:var(--head);position:sticky;top:0;z-index:1;background:var(--paper)}
 .vertical-axis span{display:block;height:calc(var(--hours) / 12);line-height:1}
 .vertical-axis span:not(:first-of-type){position:relative;top:-.5em}
 .vertical-axis span:last-child{height:12px}
-.column{flex:1 0 0;border-left:1px solid var(--line)}
+.column{flex:0 0 0;border-left:1px solid var(--line)}
+.day .column{flex:1 0 0}
 .column>button{height:var(--head);font-weight:700;width:100%;background:var(--paper);position:sticky;top:0;z-index:3;font-size:14px}
 .column.monday>button{box-shadow:inset 0 4px color-mix(in srgb,var(--accent) 50%,transparent)}
 .column>div{height:var(--hours);position:relative;display:flex;background-image:linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:100% calc(100% / 12)}
@@ -105,8 +105,8 @@
 .column .job-label b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;font-size:13px}
 @container (width < 950px) or (height < 610px){
   .calendar{--gutter:14px;--rail:68px;--pad:14px}
-  .column-scroll{--head:32px;--lane:90px;--hours:max(192px,calc(100% - var(--head) - 12px))}
-  .vertical-axis{flex-basis:44px;font-size:11px}
+  .column-scroll{--head:32px;--axis-width:44px;--lane:90px;--hours:max(192px,calc(100% - var(--head) - 12px))}
+  .vertical-axis{font-size:11px}
   .column>button{font-size:12px}
   .column .job-label b{font-size:11px}.column .job-label small{font-size:10px}
   .column .job-label{left:8px;right:2px;padding:3px}

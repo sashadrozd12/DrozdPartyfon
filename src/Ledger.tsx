@@ -3,10 +3,9 @@ import type { PointerEvent } from 'react'
 import {createPortal} from 'react-dom'
 import {
   ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarRange, ChartNoAxesGantt,
-  Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Plus, Table2, Wallet, X,
+  Check, ChevronDown, ChevronRight, Pencil, Plus, Table2, Wallet, X,
 } from 'lucide-react'
-import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
-import DatePicker, { type DateRange, dateLabel } from './DatePicker.tsx'
+import { nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
 import { amount, income, money } from './money.ts'
 import { Payment } from './Payment.tsx'
 import type { Job } from './model.ts'
@@ -24,7 +23,6 @@ type Props = {
 
 const views = [
   ['table', 'Таблица', Table2],
-  ['cards', 'Карточки', LayoutGrid],
   ['bars', 'Диаграмма', ChartNoAxesGantt],
 ] as const
 const months = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек']
@@ -58,8 +56,8 @@ const incomeLabels = {
   received: 'Получено', expected: 'Ожидается', estimated: 'Оценка', unknown: 'Без суммы',
 }
 const explanations = {
-  received: 'Поступления по дате оплаты. Сама работа могла проходить в другом периоде.',
-  expected: 'Неоплаченные работы за период с указанной суммой.',
+  received: 'Суммы оплаченных работ по дате оплаты.',
+  expected: 'Неоплаченные работы с указанной суммой.',
   estimated: '≈ — предварительный расчёт. Эти суммы показаны отдельно от известных выплат.',
   unknown: 'Заработок не указан. Эти работы не входят в денежные итоги.',
 }
@@ -84,7 +82,7 @@ function IncomeDetails({data, category, reverse, onOpen, onClose}: {
         <ChevronRight/>
       </button>
     })}
-    {!rows.length && <div className="lg-empty">Нет работ за этот период</div>}
+    {!rows.length && <div className="lg-empty">Нет работ</div>}
   </div>
 }
 
@@ -163,23 +161,21 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote 
       disabled={selecting && !due}/>
       <span className="lg-date">{first ? range(first, last) : 'Без даты'}</span>
       <span className="lg-place"><strong>{job.venue}</strong></span>
-      {view === 'bars' ? <span className="lg-plot">
-        {(['setup','teardown'] as const).map(key =>
-          <span key={key}><small>{key === 'setup' ? 'Монтаж' : 'Демонтаж'}</small>
-            <span className="lg-track"><i style={{width: Math.max(0, minutes[key] / max * 100) + '%'}}/></span>
-            <b>{hours[key]}</b>
-          </span>)}
-      </span> : <>
-        <span className="lg-setup"><small>Монтаж</small>{hours.setup}</span>
-        <span className="lg-teardown"><small>Демонтаж</small>{hours.teardown}</span>
-      </>}
-      <span className="lg-duty"><small>Дежурство</small>{job.duty ? hours.duty : '—'}</span>
-      <span className="lg-driver"><small>Водитель</small>{job.driver ? <Check aria-label="Да" size={17} strokeWidth={3}/> : '—'}</span>
-      <span className="lg-priority"><small>Приоритет</small>{job.projectValue || '—'}</span>
+      {(['setup','teardown'] as const).map(key =>
+        <span key={key} className={'lg-'+key}>
+          {view === 'bars' && minutes[key] > 0
+            ? <span className="lg-track" role="img" aria-label={(key === 'setup' ? 'Монтаж' : 'Демонтаж')+' · '+hours[key]}>
+                <i style={{width: minutes[key] / max * 100 + '%'}}/>
+              </span>
+            : hours[key]}
+        </span>)}
+      <span className="lg-duty">{job.duty ? hours.duty : '—'}</span>
+      <span className="lg-driver">{job.driver ? <Check aria-label="Да" size={17} strokeWidth={3}/> : '—'}</span>
+      <span className="lg-priority">{job.projectValue || '—'}</span>
       <button className="lg-comment" aria-label={'Комментарий · '+job.venue} disabled={selecting} onClick={onNote}>
         {Array.from(job.note.trim()).slice(0,10).join('')||'—'}
       </button>
-      <span className="lg-price"><small>Цена</small>{price === undefined ? '—' : money(price)}</span>
+      <span className="lg-price">{price === undefined ? '—' : money(price)}</span>
     </div>
   </article>
 }
@@ -187,35 +183,26 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote 
 export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }: Props) {
   const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
   const [reverse, setReverse] = usePreference('reverse',true,v=>typeof v==='boolean')
-  const [filter, setFilter] = usePreference<'unpaid' | 'all' | DateRange>('filter','unpaid',v=>{
-    if(v==='all'||v==='unpaid')return true
-    const valid=(s:unknown)=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))
-    return !!v&&typeof v==='object'&&'from' in v&&'to' in v&&valid(v.from)&&valid(v.to)
-  })
-  const [periodOpen, setPeriodOpen] = useState(false)
+  const [filter, setFilter] = usePreference<'unpaid' | 'paid'>('filter','unpaid',v=>v==='unpaid'||v==='paid')
   const [detail, setDetail] = useState<Category | null>(null)
   const [ids, setIds] = useState<string[]>([])
   const [payment, setPayment] = useState(false)
   const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
-  const dates = typeof filter === 'object' ? filter : undefined
-  const source = filter === 'unpaid' ? jobs.filter(j => !j.paidOn) : jobs
-  // A payment may fall in this period even when the job itself is outside it.
-  const totals = income(source, dates?.from ?? '', dates?.to ?? '')
-  const categories: Category[] = filter === 'unpaid' ? ['expected'] : ['received', 'expected']
+  const source = jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
+  const totals = income(source, '', '')
+  const categories: Category[] = filter === 'unpaid' ? ['expected'] : ['received']
   if (totals.rows.some(r => r.kind === 'estimated')) categories.push('estimated')
   if (totals.unknown) categories.push('unknown')
-  const rows = source.filter(j => !dates || intersects(j, dates.from, dates.to))
-    .map(j => rowFor(j, today))
+  const rows = source.map(j => rowFor(j, today))
     .sort((a,b) => a.first.localeCompare(b.first) * (reverse ? -1 : 1))
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
-  function changePeriod(value: typeof filter) {
+  function changeFilter(value: typeof filter) {
     setFilter(value)
     setDetail(null)
     setIds([])
-    setPeriodOpen(false)
   }
   return <section className="lg-root" aria-label="Учёт работ">
     <div className="lg-tools">
@@ -224,14 +211,10 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
         <b>Выбрано · {selected.length}</b>
         <button className="btn primary" onClick={() => setPayment(true)}>Внести оплату</button>
       </> : <>
-        <button className="icon-btn" onClick={onCalendar} aria-label="К календарю" title="Календарь"><CalendarRange/></button>
+        <button className="icon-btn section-switch" onClick={onCalendar} aria-label="К календарю" title="Календарь"><CalendarRange/></button>
         <div className="lg-period" role="group" aria-label="Показать работы">
-          <button aria-pressed={filter === 'unpaid'} onClick={() => changePeriod('unpaid')}>Неоплаченные</button>
-          <button aria-pressed={filter === 'all'} onClick={() => changePeriod('all')}>Все</button>
-          <button aria-pressed={!!dates} aria-expanded={periodOpen} aria-haspopup="dialog"
-            aria-label="Выбрать даты" title={dates ? dateLabel(dates) : 'Выбрать даты'} onClick={() => setPeriodOpen(true)}>
-            <CalendarRange size={16}/><span>{dates ? dateLabel(dates) : 'Даты'}</span>
-          </button>
+          <button aria-pressed={filter === 'unpaid'} onClick={() => changeFilter('unpaid')}>Неоплаченные</button>
+          <button aria-pressed={filter === 'paid'} onClick={() => changeFilter('paid')}>Оплаченные</button>
         </div>
         <button className="icon-btn" aria-label={reverse ? 'Сначала старые' : 'Сначала новые'}
           title={reverse ? 'Сначала старые' : 'Сначала новые'} onClick={() => setReverse(!reverse)}>
@@ -245,8 +228,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
       </div>
       {!selecting && <button className="btn primary" onClick={onAdd} aria-label="Добавить работу"><Plus size={17}/><span>Добавить работу</span></button>}
     </div>
-    {periodOpen && <DatePicker today={today} value={dates} onChange={changePeriod} onClose={() => setPeriodOpen(false)}/>}
-    <div className="lg-income" role="group" aria-label="Заработок за период">
+    <div className="lg-income" role="group" aria-label="Заработок">
       {categories.map(kind => {
         const present = totals.rows.some(row => row.kind === kind)
         const label = kind === 'unknown' ? String(totals.unknown)
@@ -261,7 +243,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
     </div>
     {detail ? <IncomeDetails data={totals} category={detail} reverse={reverse} onOpen={onOpen} onClose={() => setDetail(null)}/> :
     <div className={'lg-list lg-' + view}>
-      {rows.length > 0 && view === 'table' && <div className="lg-labels">
+      {rows.length > 0 && <div className="lg-labels">
         <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>Цена</span>
       </div>}
       {rows.map(row => {
@@ -271,8 +253,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
           onNote={()=>setNote(row.job)}
           onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
       })}
-      {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
-        : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Работ пока нет'}</div>}
+      {!rows.length && <div className="lg-empty">{filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Оплаченных работ нет'}</div>}
     </div>}
     {note&&<Note job={note} close={()=>setNote(undefined)} save={onPay}/>}
     {payment && <Payment jobs={selected.map(row => row.job)} today={today} onClose={() => setPayment(false)}

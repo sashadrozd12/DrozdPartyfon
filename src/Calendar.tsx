@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
+import {BriefcaseBusiness,ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
 import type {Day,Job} from './model'
 import {addDays,floorTime,summary} from './domain'
 import {dateOf,dayOf,days,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
@@ -14,6 +14,18 @@ type Props={jobs:Job[];today:Day;onOpen:(job:Job)=>void;onAdd:()=>void;onSave:(j
 const ticks=Array.from({length:13},(_,i)=>i*2)
 const percent=(n:number)=>n/14.4+'%'
 const dayMonth=(day:Day)=>day.slice(8)+'.'+day.slice(5,7)
+// Reserve the minimum width of crowded days before sharing the rest of the
+// week. Use the same seven-day window when switching to the longer strip.
+function dayWidth(plans:CalendarPlan[],anchor:Day){
+  const crowded=days(anchor,7).map(d=>inDay(plans,d).length).filter(n=>n>1).sort((a,b)=>b-a)
+  const widths=['(100% - var(--axis-width)) / 7']
+  let lanes=0
+  for(const [i,count] of crowded.slice(0,6).entries()){
+    lanes+=count
+    widths.push(`(100% - var(--axis-width) - var(--lane) * ${lanes} - ${i+1}px) / ${6-i}`)
+  }
+  return `min(${widths.join(', ')})`
+}
 function Timeline({row,open,vertical=false}:{row:CalendarRow;open:(job:Job)=>void;vertical?:boolean}){
   const {job,parts,mark}=row
   if(!parts.length){
@@ -108,6 +120,7 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
   const strip=useRef<HTMLDivElement>(null)
   const month=view==='month'||view==='columns'
   const byColumn=month?view==='columns':vertical
+  const columnWidth=useMemo(()=>byColumn&&view!=='day'?dayWidth(plans,anchor):undefined,[byColumn,view,plans,anchor])
   const orientationLabel=vertical?'Дни строками':'Дни столбцами'
   const dates=month?days(monthStart(anchor),numberOf(addDays(shiftMonth(anchor,1),-1))):days(anchor,view==='week'?7:1)
   const title=month?dateOf(anchor).toLocaleDateString('ru',{month:'long'})+' '+anchor.slice(0,4):rangeLabel(anchor,dates.length)
@@ -128,6 +141,7 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
   function openDay(day:string){setAnchor(day);setMode('day')}
   return <main className="calendar">
     <div className="cal-tools">
+      <button className="icon-btn section-switch" onClick={onLedger} aria-label="Работы" title="Учёт работ"><BriefcaseBusiness/></button>
       <div className="cal-nav">
         <button className="icon-btn" onClick={()=>move(-1)} aria-label="Назад по календарю"><ChevronLeft/></button>
         <button className="icon-btn" onClick={()=>move(1)} aria-label="Вперёд по календарю"><ChevronRight/></button>
@@ -135,7 +149,6 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
       <SingleDay className="range-title" label="Перейти к дате" value={anchor} onChange={setAnchor}>
         <span>{title}</span><span className="short-title">{shortTitle}</span><ChevronDown/>
       </SingleDay>
-      <button className="btn today-btn" onClick={onLedger}>Работы</button>
       {!month&&<button className="icon-btn direction-btn" onClick={()=>setVertical(!vertical)}
         title={orientationLabel} aria-label={orientationLabel}>{vertical?<Rows3/>:<Columns3/>}</button>}
       <div className="view-tabs">
@@ -155,7 +168,7 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
           const rows=inDay(plans,d)
           const lanes=Math.max(1,rows.length)
           return <div className={'column'+(weekDay(d)==='Пн'?' monday':'')} key={d}
-            style={{minWidth:month?1+144*lanes:'calc(var(--lane) * '+lanes+' + 1px)'}}>
+            style={{flexBasis:columnWidth,minWidth:'calc(var(--lane) * '+lanes+' + 1px)'}}>
             <button className={d===today?'is-today':''} onClick={()=>openDay(d)}>{weekDay(d)} {numberOf(d)}</button>
             <div>{rows.map(row=><Timeline key={row.job.id} row={row} open={onOpen} vertical/>)}
               {d===today&&dayOf(clock)===today&&<span className="now" style={{top:percent(minute(clock))}}/>}

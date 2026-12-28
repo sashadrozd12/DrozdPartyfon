@@ -69,7 +69,7 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
   const min = times.length ? Math.min(...times) : 0
   const max = times.length ? Math.max(...times) : 0
   // A single timestamp still has a useful axis, without inventing a second date.
-  const padding = max === min ? 720 : (max - min) * (compact ? .1 : .045)
+  const padding = max === min ? 720 : locked ? 0 : (max - min) * (compact ? .1 : .045)
   const first = drag?.first ?? min - padding
   const length = drag?.length ?? max - min + 2 * padding
   const clamp = (n: number) => Math.min(length,Math.max(0,n - first))
@@ -86,10 +86,11 @@ export function TimeTrack({points,blocks,locked,onChange,compact=false,range}: P
     event.currentTarget.setPointerCapture(event.pointerId)
     setDrag({pointer:event.pointerId,angle,origin:along(event,angle),id,anchor,first,length,width,points})
   }
-  return <div className={'time-track' + (compact ? ' compact' : '')} style={locked?{minWidth:points.length*92}:undefined}>
+  const wrapLabels = locked && width < points.length * 80
+  return <div className={'time-track' + (compact ? ' compact' : '') + (wrapLabels ? ' wrapped' : '')}>
     <div className="time-rail" ref={rail}>
       <div className="time-band"><PhaseBar parts={parts} max={length} captions={locked}/></div>
-      {width > 0 && <svg aria-hidden="true" width="100%" height="100%">
+      {width > 0 && !wrapLabels && <svg aria-hidden="true" width="100%" height="100%">
         {handles.map(({point,index},i) => <polyline key={point.id}
           points={positions[i]+',21 '+positions[i]+',36 '+(index+.5)*width/points.length+',54'}/>)}
       </svg>}

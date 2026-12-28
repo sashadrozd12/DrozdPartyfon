@@ -23,6 +23,6 @@
 .segment span{display:none}
 @container (min-width:83px){.segment:not(.phase-back)>span{display:inline}}
 @container (min-width:145px){.segment.phase-back>span{display:inline}}
-.segment.phase-duty{background:var(--tone);border-radius:var(--bar-radius,6px)}
+.segment.phase-duty{background:var(--tone);border-radius:var(--bar-radius,6px);color:white}
 .segment.phase-duty.overlay{bottom:0;height:var(--duty-height,4px)}
 .phase-bar.vertical .segment.phase-duty.overlay{width:5px;bottom:auto}

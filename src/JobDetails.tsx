@@ -2,7 +2,7 @@ import { ChevronDown, ClipboardPaste } from 'lucide-react'
 import { summary } from './domain.ts'
 import { joinsSetup, joinsTeardown, type Job, type Span, type StaffMember } from './model.ts'
 import { StaffList } from './Staff.tsx'
-import { labels, fullSchedule } from './timeline.ts'
+import { labels, calendarPlan } from './timeline.ts'
 import { TimeTrack } from './TimeTrack.tsx'
 import { amount, money } from './money.ts'
 
@@ -46,7 +46,7 @@ export function History({job}:{job:Job}){
 
 export function JobDetails({job,onSupplement}:{job:Job;onSupplement:()=>void}){
   const totals=summary(job)
-  const blocks=fullSchedule(job)
+  const {blocks}=calendarPlan(job)
   const points=blocks.flatMap((b,i)=>[
     {id:i+'-start',label:labels[b.phase],value:b.start},
     {id:i+'-end',label:({load:'Загружено',setup:'Готовность',wait:'Конец ожидания',show:'Конец ивента',tear:'Демонтировано',back:'Конец выгрузки',duty:'Смена окончена'})[b.phase],value:b.end},
