@@ -9,14 +9,13 @@
 .range-title{min-width:0}
 .range-title span{overflow:hidden;text-overflow:ellipsis}
 .range-title .short-title{display:none}
-.direction-btn{color:var(--accent)}
 .range-title svg{color:var(--muted);width:19px;height:19px;opacity:.82}
 .view-tabs{background:color-mix(in srgb,var(--line) 68%,var(--bg));border-radius:12px;padding:4px;margin-left:auto}
-.month-tabs{margin-left:0}
+.layout-tabs{margin-left:0;flex-shrink:0}
 .view-tabs button{font-size:14px;font-weight:690;border-radius:9px;color:var(--muted);padding:0 20px;height:34px;white-space:nowrap}
 .view-tabs button[aria-pressed=true]{color:var(--ink);background:var(--paper);box-shadow:0 1px 5px #142b371c}
 .view-tabs button:hover{color:var(--accent)}
-.month-tabs button{padding:0 10px}
+.layout-tabs button{padding:0 10px}
 .board{flex:1;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:19px;overflow:auto;box-shadow:0 4px 16px #2b544505}
 .horizontal-grid{display:flex;flex-direction:column;height:100%;min-width:500px}
 .day .horizontal-grid{height:auto}
@@ -114,7 +113,7 @@
   .cal-tools{height:52px;gap:10px}.cal-nav .icon-btn{height:30px}
   .range-title{font-size:18px;gap:8px}.range-title svg{width:15px}
   .view-tabs{border-radius:9px;padding:3px}.view-tabs button{padding:0 12px;font-size:12px;height:26px;border-radius:7px}
-  .month-tabs button{padding:0 7px}.cal-nav{border-radius:9px}
+  .layout-tabs button{padding:0 7px}.cal-nav{border-radius:9px}
   .board{border-radius:12px}.axis{height:28px;font-size:11px}.axis small{display:none}
   .date-cell{font-size:11px;gap:4px}.date-cell b{width:26px;height:26px;font-size:15px}
   .legend{min-height:32px;padding:5px 0;gap:12px;font-size:10px}.legend i{width:8px;height:8px}.legend span{gap:4px}

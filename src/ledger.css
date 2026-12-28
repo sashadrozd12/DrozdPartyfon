@@ -65,11 +65,11 @@
   .lg-selection strong,.lg-selection p {grid-column:1/-1; margin:0}
 }
 .lg-income {
-  display:flex; flex:none; margin:0 0 12px; background:var(--paper);
+  display:flex; flex:none; align-self:flex-start; max-width:100%; margin:0 0 12px; background:var(--paper);
   border:1px solid var(--line); border-radius:var(--lg-radius); overflow:hidden;
 }
 .lg-root .lg-sum {
-  display:flex; flex:1 1 0; min-width:0; justify-content:flex-start; gap:9px;
+  display:flex; flex:0 1 auto; min-width:0; justify-content:flex-start; gap:9px;
   padding:12px var(--lg-space); font-size:13px;
 }
 .lg-root .lg-sum+.lg-sum {border-left:1px solid var(--line)}
@@ -78,7 +78,7 @@
 .lg-sum span {font-weight:600; white-space:nowrap}
 .lg-sum b {font-weight:780; font-size:15px; overflow-wrap:anywhere; text-align:left}
 .lg-received b {color:var(--accent)}
-.lg-sum svg {margin-left:auto; width:15px; height:15px}
+.lg-sum svg {margin-left:4px; width:15px; height:15px}
 .lg-sum[aria-pressed=true] svg {transform:rotate(180deg)}
 .lg-root .lg-sum:is([aria-pressed=true],:hover:enabled),.lg-root .lg-income-row:hover {background:var(--tint)}
 .lg-detail-head,.lg-root .lg-income-row {
@@ -178,7 +178,7 @@
   .lg-tools .btn {padding:7px 10px}
   .lg-payment {padding:12px; gap:10px}
 }
-@container (max-width: 850px) {
+@container (max-width: 480px) {
   .lg-root .lg-sum {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 4px; padding:5px 10px; text-align:left}
   .lg-sum span {font-size:10px}
   .lg-sum b {grid-row:2}

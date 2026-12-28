@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {BriefcaseBusiness,ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus,Rows3} from 'lucide-react'
+import {BriefcaseBusiness,ChevronDown,ChevronLeft,ChevronRight,Columns3,Grid2X2,MapPin,Plus} from 'lucide-react'
 import type {Day,Job} from './model'
 import {addDays,floorTime,summary} from './domain'
 import {dateOf,dayOf,days,monthStart,numberOf,offset,pad,rangeLabel,shiftMonth,timeOf,weekDay,minskNow,minute} from './time'
@@ -121,7 +121,8 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
   const month=view==='month'||view==='columns'
   const byColumn=month?view==='columns':vertical
   const columnWidth=useMemo(()=>byColumn&&view!=='day'?dayWidth(plans,anchor):undefined,[byColumn,view,plans,anchor])
-  const orientationLabel=vertical?'Дни строками':'Дни столбцами'
+  const horizontalLabel=month?'Сетка':'Дни строками'
+  const verticalLabel=month?'Столбцы':'Дни столбцами'
   const dates=month?days(monthStart(anchor),numberOf(addDays(shiftMonth(anchor,1),-1))):days(anchor,view==='week'?7:1)
   const title=month?dateOf(anchor).toLocaleDateString('ru',{month:'long'})+' '+anchor.slice(0,4):rangeLabel(anchor,dates.length)
   const shortTitle=month?anchor.slice(5,7)+'.'+anchor.slice(0,4):view==='day'?dayMonth(anchor)+'.'+anchor.slice(0,4)
@@ -149,16 +150,15 @@ export default function Calendar({jobs,today,onOpen,onAdd,onSave,initialDay,onLe
       <SingleDay className="range-title" label="Перейти к дате" value={anchor} onChange={setAnchor}>
         <span>{title}</span><span className="short-title">{shortTitle}</span><ChevronDown/>
       </SingleDay>
-      {!month&&<button className="icon-btn direction-btn" onClick={()=>setVertical(!vertical)}
-        title={orientationLabel} aria-label={orientationLabel}>{vertical?<Rows3/>:<Columns3/>}</button>}
       <div className="view-tabs">
         <button aria-pressed={view==='day'} onClick={()=>openDay(anchor)}>День</button>
         <button aria-pressed={view==='week'} onClick={()=>{setAnchor(anchor);setMode('week')}}>7 дней</button>
         <button aria-pressed={month} onClick={()=>{setAnchor(anchor);setMode('month')}}>Месяц</button>
       </div>
-      {month&&<div className="view-tabs month-tabs">
-        <button aria-pressed={view==='month'} aria-label="Сетка" onClick={()=>setVertical(false)}><Grid2X2/></button>
-        <button aria-pressed={view==='columns'} aria-label="Столбцы" onClick={()=>setVertical(true)}><Columns3/></button></div>}
+      <div className="view-tabs layout-tabs" role="group" aria-label="Вид календаря">
+        <button aria-pressed={!vertical} aria-label={horizontalLabel} title={horizontalLabel} onClick={()=>setVertical(false)}><Grid2X2/></button>
+        <button aria-pressed={vertical} aria-label={verticalLabel} title={verticalLabel} onClick={()=>setVertical(true)}><Columns3/></button>
+      </div>
     </div>
     <section className={'board '+view+(byColumn?' by-column':'')}>
     {view==='month'?<Month {...{anchor,today,plans,openDay}}/>:byColumn?

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import {createPortal} from 'react-dom'
 import {
-  ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarRange, ChartNoAxesGantt,
+  CalendarRange, ChartNoAxesGantt,
   Check, ChevronDown, ChevronRight, Pencil, Plus, Table2, Wallet, X,
 } from 'lucide-react'
 import { nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
@@ -62,12 +62,12 @@ const explanations = {
   unknown: 'Заработок не указан. Эти работы не входят в денежные итоги.',
 }
 
-function IncomeDetails({data, category, reverse, onOpen, onClose}: {
-  data: Income; category: Category; reverse: boolean; onOpen: Props['onOpen']; onClose: () => void
+function IncomeDetails({data, category, onOpen, onClose}: {
+  data: Income; category: Category; onOpen: Props['onOpen']; onClose: () => void
 }) {
   const rows = data.rows.filter(row => row.kind === category)
     .map(row => ({...row, ...jobDates(row.job)}))
-    .sort((a,b) => (a.job.paidOn || a.first).localeCompare(b.job.paidOn || b.first) * (reverse ? -1 : 1))
+    .sort((a,b) => (b.job.paidOn || b.first).localeCompare(a.job.paidOn || a.first))
   return <div className="lg-list lg-income-detail" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
     <div className="lg-detail-head">
       <strong>{incomeLabels[category]}</strong>
@@ -182,7 +182,6 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote 
 
 export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }: Props) {
   const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
-  const [reverse, setReverse] = usePreference('reverse',true,v=>typeof v==='boolean')
   const [filter, setFilter] = usePreference<'unpaid' | 'paid'>('filter','unpaid',v=>v==='unpaid'||v==='paid')
   const [detail, setDetail] = useState<Category | null>(null)
   const [ids, setIds] = useState<string[]>([])
@@ -193,9 +192,9 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
   const totals = income(source, '', '')
   const categories: Category[] = filter === 'unpaid' ? ['expected'] : ['received']
   if (totals.rows.some(r => r.kind === 'estimated')) categories.push('estimated')
-  if (totals.unknown) categories.push('unknown')
+  categories.push('unknown')
   const rows = source.map(j => rowFor(j, today))
-    .sort((a,b) => a.first.localeCompare(b.first) * (reverse ? -1 : 1))
+    .sort((a,b) => b.first.localeCompare(a.first))
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
@@ -216,10 +215,6 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
           <button aria-pressed={filter === 'unpaid'} onClick={() => changeFilter('unpaid')}>Неоплаченные</button>
           <button aria-pressed={filter === 'paid'} onClick={() => changeFilter('paid')}>Оплаченные</button>
         </div>
-        <button className="icon-btn" aria-label={reverse ? 'Сначала старые' : 'Сначала новые'}
-          title={reverse ? 'Сначала старые' : 'Сначала новые'} onClick={() => setReverse(!reverse)}>
-          {reverse ? <ArrowDownWideNarrow size={18}/> : <ArrowUpNarrowWide size={18}/>}
-        </button>
         <div className="lg-next"><Wallet size={16}/><span>Выплата</span> <b>≈ {shortDate(payDay)}</b></div>
       </>}
       <div className="lg-views" aria-label="Вид учёта">
@@ -241,7 +236,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
         </button>
       })}
     </div>
-    {detail ? <IncomeDetails data={totals} category={detail} reverse={reverse} onOpen={onOpen} onClose={() => setDetail(null)}/> :
+    {detail ? <IncomeDetails data={totals} category={detail} onOpen={onOpen} onClose={() => setDetail(null)}/> :
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && <div className="lg-labels">
         <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>Цена</span>
