@@ -98,8 +98,7 @@ svg{width:1.28em;height:1.28em;flex:none}
 }
 [data-compact=true] .app-shell .cal-tools{height:var(--tools-height);padding-right:calc(var(--menu-space) + 44px)}
 [data-compact=true] .lg-root{margin:0 4px 4px;--lg-space:8px;--lg-radius:10px}
-[data-compact=true] .lg-root .lg-income{margin-bottom:4px}
-[data-compact=true] .lg-root :is(.lg-main,.lg-labels,.lg-sum){padding-block:5px}
+[data-compact=true] .lg-root :is(.lg-main,.lg-labels){padding-block:5px}
 @media (pointer:coarse){[data-compact=true] .lg-root .lg-main{min-height:36px}}
 @container (width < 1170px) or (height < 610px){
   [data-compact=true] .app-shell{--menu-space:40px;--tools-height:44px}

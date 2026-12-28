@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import {createPortal} from 'react-dom'
 import {
-  CalendarRange, ChartNoAxesGantt,
-  Check, ChevronDown, ChevronRight, Pencil, Plus, Table2, Wallet, X,
+  CalendarDays, CalendarRange, ChartNoAxesGantt,
+  Check, Pencil, Plus, Table2, Wallet, X,
 } from 'lucide-react'
-import { nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
+import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
+import DatePicker, { dateLabel, type DateRange } from './DatePicker.tsx'
 import { amount, income, money } from './money.ts'
 import { Payment } from './Payment.tsx'
 import type { Job } from './model.ts'
@@ -50,40 +51,12 @@ function rowFor(job: Job, today: string) {
 
 type Row = ReturnType<typeof rowFor>
 type View = typeof views[number][0]
-type Income = ReturnType<typeof income>
-type Category = Income['rows'][number]['kind']
-const incomeLabels = {
-  received: 'Получено', expected: 'Ожидается', estimated: 'Оценка', unknown: 'Без суммы',
-}
-const explanations = {
-  received: 'Суммы оплаченных работ по дате оплаты.',
-  expected: 'Неоплаченные работы с указанной суммой.',
-  estimated: '≈ — предварительный расчёт. Эти суммы показаны отдельно от известных выплат.',
-  unknown: 'Заработок не указан. Эти работы не входят в денежные итоги.',
-}
 
-function IncomeDetails({data, category, onOpen, onClose}: {
-  data: Income; category: Category; onOpen: Props['onOpen']; onClose: () => void
-}) {
-  const rows = data.rows.filter(row => row.kind === category)
-    .map(row => ({...row, ...jobDates(row.job)}))
-    .sort((a,b) => (b.job.paidOn || b.first).localeCompare(a.job.paidOn || a.first))
-  return <div className="lg-list lg-income-detail" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
-    <div className="lg-detail-head">
-      <strong>{incomeLabels[category]}</strong>
-      <span>{explanations[category]}</span>
-      <button className="icon-btn" type="button" aria-label="Вернуться к списку работ" onClick={onClose}><X/></button>
-    </div>
-    {rows.map(({ job, cents, first, last }) => {
-      return <button type="button" className="lg-income-row" key={job.id} onClick={() => onOpen(job)}>
-        <span>{job.paidOn ? 'Оплата ' + shortDate(job.paidOn) : first ? range(first, last) : 'Без даты'}</span>
-        <strong>{job.venue}</strong>
-        <b>{category === 'unknown' ? '—' : (category === 'estimated' ? '≈ ' : '') + money(cents)}</b>
-        <ChevronRight/>
-      </button>
-    })}
-    {!rows.length && <div className="lg-empty">Нет работ</div>}
-  </div>
+function validDates(value: unknown) {
+  const day = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+    && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s
+  return value === null || (typeof value === 'object' && 'from' in value && 'to' in value
+    && day(value.from) && day(value.to) && value.from <= value.to)
 }
 
 function Note({job,close,save}:{job:Job;close:()=>void;save:Props['onPay']}){
@@ -183,24 +156,28 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote 
 export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }: Props) {
   const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
   const [filter, setFilter] = usePreference<'unpaid' | 'paid'>('filter','unpaid',v=>v==='unpaid'||v==='paid')
-  const [detail, setDetail] = useState<Category | null>(null)
+  const [dates, setDates] = usePreference<DateRange | null>('ledgerDates', null, validDates)
+  const [periodOpen, setPeriodOpen] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [payment, setPayment] = useState(false)
   const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
   const source = jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
-  const totals = income(source, '', '')
-  const categories: Category[] = filter === 'unpaid' ? ['expected'] : ['received']
-  if (totals.rows.some(r => r.kind === 'estimated')) categories.push('estimated')
-  categories.push('unknown')
-  const rows = source.map(j => rowFor(j, today))
+  // A payment may fall in a different period from the work itself.
+  const received = filter === 'paid' ? income(source, dates?.from ?? '', dates?.to ?? '').received : null
+  const rows = source.filter(j => !dates || intersects(j, dates.from, dates.to))
+    .map(j => rowFor(j, today))
     .sort((a,b) => b.first.localeCompare(a.first))
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
   function changeFilter(value: typeof filter) {
     setFilter(value)
-    setDetail(null)
+    setIds([])
+  }
+  function changeDates(value: DateRange | null) {
+    setDates(value)
+    setPeriodOpen(false)
     setIds([])
   }
   return <section className="lg-root" aria-label="Учёт работ">
@@ -215,28 +192,27 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
           <button aria-pressed={filter === 'unpaid'} onClick={() => changeFilter('unpaid')}>Неоплаченные</button>
           <button aria-pressed={filter === 'paid'} onClick={() => changeFilter('paid')}>Оплаченные</button>
         </div>
-        <div className="lg-next"><Wallet size={16}/><span>Выплата</span> <b>≈ {shortDate(payDay)}</b></div>
+        <div className="lg-dates">
+          <button type="button" aria-label="Выбрать даты" aria-haspopup="dialog" aria-expanded={periodOpen}
+            title={dates ? dateLabel(dates) : 'Выбрать даты'} onClick={() => setPeriodOpen(true)}>
+            <CalendarDays/><span>{dates ? dateLabel(dates) : 'Даты'}</span>
+          </button>
+          {dates && <button type="button" aria-label="Сбросить даты" title="Сбросить даты" onClick={() => changeDates(null)}><X/></button>}
+        </div>
+        <div className="lg-figures">
+          {received !== null && <div className="lg-received" aria-live="polite" title="Суммы оплаченных работ по дате оплаты">
+            <span>Получено</span> <b>{money(received)}</b>
+          </div>}
+          <div className="lg-next"><Wallet size={16}/><span>Выплата</span> <b>≈ {shortDate(payDay)}</b></div>
+        </div>
       </>}
       <div className="lg-views" aria-label="Вид учёта">
         {views.map(([key,title,Icon]) => <button key={key} aria-label={title} aria-pressed={view === key}
-          title={title} onClick={() => {setDetail(null); setView(key)}}><Icon size={17}/></button>)}
+          title={title} onClick={() => setView(key)}><Icon size={17}/></button>)}
       </div>
       {!selecting && <button className="btn primary" onClick={onAdd} aria-label="Добавить работу"><Plus size={17}/><span>Добавить работу</span></button>}
     </div>
-    <div className="lg-income" role="group" aria-label="Заработок">
-      {categories.map(kind => {
-        const present = totals.rows.some(row => row.kind === kind)
-        const label = kind === 'unknown' ? String(totals.unknown)
-          : present ? (kind === 'estimated' ? '≈ ' : '') + money(totals[kind]) : '—'
-        return <button type="button" key={kind} className={'lg-sum lg-' + kind}
-          aria-pressed={detail === kind} disabled={selecting || !present}
-          title={explanations[kind]} onClick={() => setDetail(detail === kind ? null : kind)}>
-          <span>{incomeLabels[kind]}</span><b>{label}</b>
-          {present && <ChevronDown aria-hidden="true"/>}
-        </button>
-      })}
-    </div>
-    {detail ? <IncomeDetails data={totals} category={detail} onOpen={onOpen} onClose={() => setDetail(null)}/> :
+    {periodOpen && <DatePicker today={today} value={dates ?? undefined} onChange={changeDates} onClose={() => setPeriodOpen(false)}/>}
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && <div className="lg-labels">
         <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>Цена</span>
@@ -248,8 +224,9 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
           onNote={()=>setNote(row.job)}
           onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
       })}
-      {!rows.length && <div className="lg-empty">{filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Оплаченных работ нет'}</div>}
-    </div>}
+      {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
+        : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Оплаченных работ нет'}</div>}
+    </div>
     {note&&<Note job={note} close={()=>setNote(undefined)} save={onPay}/>}
     {payment && <Payment jobs={selected.map(row => row.job)} today={today} onClose={() => setPayment(false)}
       onSave={async updated => {await onPay(updated); setIds([])}}/>}

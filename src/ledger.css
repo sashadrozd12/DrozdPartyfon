@@ -14,11 +14,13 @@
 .lg-tools,.lg-period,.lg-views,.lg-next,.lg-payment header,.lg-payment footer {
   display:flex; align-items:center; gap:8px;
 }
-.lg-tools {flex:none; padding:14px 0; gap:10px; white-space:nowrap}
+.lg-tools {flex:none; flex-wrap:wrap; padding:14px 0; gap:10px; white-space:nowrap}
 @container (height < 610px) or (width < 940px){
   .lg-root {margin:0 14px 8px}
 }
-.lg-next {color:var(--muted); margin-left:6px; font-size:13px}
+.lg-figures {display:flex; align-items:center; gap:16px; margin-left:6px; color:var(--muted); font-size:13px}
+.lg-received {display:flex; align-items:center; gap:6px; font-weight:600}
+.lg-received b {color:var(--accent); font-size:15px; font-weight:780}
 .lg-next b {color:var(--ink)}
 .lg-next svg {color:var(--accent)}
 .lg-views,.lg-period {background:var(--bg); padding:3px; border-radius:11px; border:1px solid var(--line); gap:0}
@@ -27,6 +29,11 @@
 .lg-root .lg-period button:hover {color:var(--accent)}
 .lg-root .lg-views button {display:grid; place-items:center; color:var(--muted); height:32px; width:36px; border-radius:8px}
 .lg-root :is(.lg-views,.lg-period) button[aria-pressed=true] {background:var(--paper); color:var(--accent); box-shadow:0 1px 5px #16363d1a}
+.lg-dates {display:flex; border:1px solid var(--line); background:var(--paper); border-radius:11px; color:var(--muted)}
+.lg-root .lg-dates button {height:38px; padding:0 11px; font-size:13px; font-weight:700; gap:6px; border-radius:10px}
+.lg-root .lg-dates button+button {padding:0 9px; border-left:1px solid var(--line); border-radius:0 10px 10px 0}
+.lg-dates:has(button+button) {color:var(--accent)}
+.lg-root .lg-dates button:hover {background:var(--tint); color:var(--accent)}
 .lg-picker {
   display:grid; grid-template-columns:1.55fr 1fr; gap:20px; padding:18px; width:min(600px,100%);
   max-height:calc(100cqh - 24px); overflow:auto; background:var(--paper); border-radius:18px;
@@ -64,36 +71,6 @@
   .lg-selection {display:grid; grid-template-columns:1fr 1fr; border:none; padding-left:0}
   .lg-selection strong,.lg-selection p {grid-column:1/-1; margin:0}
 }
-.lg-income {
-  display:flex; flex:none; align-self:flex-start; max-width:100%; margin:0 0 12px; background:var(--paper);
-  border:1px solid var(--line); border-radius:var(--lg-radius); overflow:hidden;
-}
-.lg-root .lg-sum {
-  display:flex; flex:0 1 auto; min-width:0; justify-content:flex-start; gap:9px;
-  padding:12px var(--lg-space); font-size:13px;
-}
-.lg-root .lg-sum+.lg-sum {border-left:1px solid var(--line)}
-.lg-root .lg-sum:disabled {opacity:1; cursor:default}
-.lg-sum span,.lg-sum svg,.lg-detail-head span,.lg-income-row span {color:var(--muted)}
-.lg-sum span {font-weight:600; white-space:nowrap}
-.lg-sum b {font-weight:780; font-size:15px; overflow-wrap:anywhere; text-align:left}
-.lg-received b {color:var(--accent)}
-.lg-sum svg {margin-left:4px; width:15px; height:15px}
-.lg-sum[aria-pressed=true] svg {transform:rotate(180deg)}
-.lg-root .lg-sum:is([aria-pressed=true],:hover:enabled),.lg-root .lg-income-row:hover {background:var(--tint)}
-.lg-detail-head,.lg-root .lg-income-row {
-  display:flex; align-items:center; gap:14px; padding:10px var(--lg-space);
-  border-bottom:1px solid var(--line); text-align:left; width:100%;
-}
-.lg-detail-head {position:sticky; top:0; background:var(--paper)}
-.lg-detail-head span {font-size:12px}
-.lg-detail-head button,.lg-income-row b {margin-left:auto}
-.lg-root .lg-income-row {min-height:44px}
-.lg-income-row strong {overflow-wrap:anywhere}
-.lg-income-row span {min-width:120px; white-space:nowrap; font-size:13px}
-.lg-income-row b {white-space:nowrap}
-.lg-income-row svg {color:var(--muted)}
-.lg-root .lg-income-row:last-child {border-bottom:none}
 .lg-list {
   flex:1; min-height:0; overflow:auto; overscroll-behavior:contain;
   background:var(--paper); border:1px solid var(--line); border-radius:var(--lg-radius);
@@ -162,41 +139,44 @@
 .lg-payment .lg-day-trigger:hover {background:var(--tint)}
 .lg-payment [role=alert],.lg-payment footer button[type=button].btn {color:var(--danger)}
 .lg-payment button[type=submit] {margin-left:auto}
-@container (max-width: 930px) {
+@container (max-width: 1220px) {
+  .lg-tools .btn.primary span {display:none}
+  .lg-next span {display:none}
+}
+@container (max-width: 1010px) {
   .lg-tools {padding:7px 0; gap:6px}
-  .lg-income {margin-bottom:7px; border-radius:10px}
-  .lg-root .lg-sum {padding:8px 10px; font-size:11px; gap:5px}
-  .lg-sum b {font-size:12px}
-  .lg-detail-head,.lg-root .lg-income-row {font-size:12px; padding:6px 10px; gap:8px}
-  .lg-income-row span,.lg-detail-head span {font-size:11px}
-  .lg-income-row span {min-width:94px}
-  .lg-root .lg-income-row {min-height:38px}
+  .lg-root .lg-dates button {font-size:12px; gap:4px; padding:0 7px}
+  .lg-figures {margin-left:0; font-size:12px; gap:12px}
+  .lg-received,.lg-next {gap:4px}
+  .lg-received b {font-size:13px}
+  .lg-root .lg-period button {padding:0 8px; font-size:12px}
+  .lg-tools .btn {padding:7px 10px; font-size:12px}
+}
+@container (max-width: 930px) {
   .lg-root .lg-main,.lg-labels {font-size:11px; padding:10px 12px; gap:7px; --lg-columns:1fr 2.1fr 1.1fr minmax(57px,1.1fr) minmax(61px,1fr) minmax(53px,.85fr) minmax(59px,1fr) minmax(75px,1.2fr) minmax(62px,1.3fr)}
   .lg-place strong {font-size:12px}
-  .lg-root .lg-period button {padding:0 8px; font-size:12px}
-  .lg-tools .btn,.lg-next {font-size:12px}
-  .lg-tools .btn {padding:7px 10px}
   .lg-payment {padding:12px; gap:10px}
 }
-@container (max-width: 480px) {
-  .lg-root .lg-sum {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 4px; padding:5px 10px; text-align:left}
-  .lg-sum span {font-size:10px}
-  .lg-sum b {grid-row:2}
-  .lg-sum svg {grid-column:2; grid-row:1/3; align-self:center}
+@container (max-width: 900px) {
+  .lg-received {flex-direction:column; gap:0; align-items:flex-start; font-size:11px}
+  .lg-next {flex-direction:column; font-size:11px; gap:0}
 }
-@container (max-width: 800px) {
-  .lg-tools .btn.primary span {display:none}
-}
-@container (max-width: 745px) {
+@container (max-width: 770px) {
   .lg-root .lg-main,.lg-labels {gap:4px;padding-inline:8px}
-  .lg-next span {display:none}
   .lg-views button {max-width:30px}
-  .lg-next {margin-left:0; gap:4px}
+  .lg-root .lg-dates button:first-child svg {display:none}
+  .lg-dates:has(button+button) + .lg-figures {order:1; flex:1 0 auto}
+  .lg-dates:has(button+button) + .lg-figures > div {flex-direction:row; align-items:center; gap:4px}
+  .lg-figures .lg-next {margin-left:auto}
 }
-@container (max-width: 610px) {
+@container (max-width: 650px) {
   .lg-root .lg-period button {font-size:11px; gap:4px; padding:0 6px}
-  .lg-next {font-size:11px}
-  .lg-tools {flex-wrap:wrap}
+  .lg-root .lg-dates button {font-size:11px}
+  .lg-figures {order:1; flex:1 0 auto}
+  .lg-received,.lg-next {flex-direction:row; align-items:center; gap:4px}
+}
+@container (max-width: 550px) {
+  .lg-dates {order:1}
 }
 @container (max-width: 565px) {
   .lg-labels,.lg-row {min-width:504px}
