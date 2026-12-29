@@ -3,7 +3,7 @@ import type { PointerEvent } from 'react'
 import {createPortal} from 'react-dom'
 import {
   CalendarDays, CalendarRange, ChartNoAxesGantt,
-  Check, Pencil, Plus, Table2, Wallet, X,
+  Check, Delete, Pencil, Plus, Table2, Wallet, X,
 } from 'lucide-react'
 import { intersects, nextPay, recordedDates, status, summary, stateNames, workMinutes } from './domain.ts'
 import DatePicker, { dateLabel, type DateRange } from './DatePicker.tsx'
@@ -87,12 +87,35 @@ function Note({job,close,save}:{job:Job;close:()=>void;save:Props['onPay']}){
   </div>,document.getElementById('root')!)
 }
 
-function QuickPayment({job, onSave, onClose, onCancel}: {
-  job: Job; onSave: Props['onPay']; onClose: () => void; onCancel: () => void
+function QuickPayment({job, onSave, onClose}: {
+  job: Job; onSave: Props['onPay']; onClose: () => void
 }) {
   const [value, setValue] = useState(job.earnings)
+  const [replace, setReplace] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const dialog = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    const previous = document.activeElement
+    dialog.current?.focus({preventScroll:true})
+    return () => { if (previous instanceof HTMLElement) previous.focus({preventScroll:true}) }
+  }, [])
+
+  function change(next: string) {
+    setValue(next)
+    setReplace(false)
+    setError('')
+  }
+
+  function press(key: string) {
+    if (saving) return
+    const current = replace ? '' : value
+    if (key === 'Backspace') change(current.slice(0,-1))
+    else if (key === ',' || key === '.') {
+      if (!/[.,]/.test(current)) change((current || '0') + ',')
+    } else change(current + key)
+  }
 
   async function submit() {
     if (saving) return
@@ -111,19 +134,50 @@ function QuickPayment({job, onSave, onClose, onCancel}: {
     }
   }
 
-  return <>
-    <form className="lg-quick-form" onSubmit={e => {e.preventDefault(); void submit()}}
+  return createPortal(<div className="shade lg-keypad-shade" onClick={e => {
+    if (!saving && e.target === e.currentTarget) onClose()
+  }}>
+    <form className="lg-keypad" ref={dialog} role="dialog" aria-modal="true" tabIndex={-1}
+      aria-label={'Внести оплату · ' + job.venue} onSubmit={e => {e.preventDefault(); void submit()}}
+      onPaste={e => {
+        e.preventDefault()
+        if (!saving) change(e.clipboardData.getData('text').trim())
+      }}
       onKeyDown={e => {
-        if (e.key === 'Escape' && !saving) {e.stopPropagation(); onCancel()}
+        if (saving || e.altKey || e.ctrlKey || e.metaKey) return
+        if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+        else if (/^[0-9.,]$/.test(e.key) || e.key === 'Backspace') {
+          e.preventDefault()
+          press(e.key)
+        } else if (e.key === 'Enter' && e.target === e.currentTarget) {
+          e.preventDefault()
+          void submit()
+        } else if (e.key === 'Tab') {
+          const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')
+          const first = buttons[0], last = buttons[buttons.length - 1]
+          if (e.shiftKey && (e.target === e.currentTarget || e.target === first)) {e.preventDefault(); last?.focus()}
+          else if (!e.shiftKey && e.target === last) {e.preventDefault(); first?.focus()}
+        }
       }}>
-      <input autoFocus aria-label={'Сумма, BYN · ' + job.venue} type="text" inputMode="decimal" autoComplete="off"
-        placeholder="0,00" value={value} readOnly={saving} onFocus={e => e.currentTarget.select()}
-        onChange={e => {setValue(e.target.value); setError('')}}/>
-      <button type="submit" disabled={saving} aria-label="Сохранить оплату" title="Сохранить оплату"><Check size={16}/></button>
-      <button type="button" disabled={saving} onClick={onCancel} aria-label="Закрыть ввод суммы" title="Закрыть ввод суммы"><X size={16}/></button>
+      <header>
+        <strong>{job.venue}</strong>
+        <button type="button" disabled={saving} onClick={onClose} aria-label="Закрыть ввод суммы"><X/></button>
+      </header>
+      <div className="lg-keypad-display">
+        <output aria-label="Сумма, BYN" data-selected={replace && !!value}>{value || '0'}</output>
+        <span>BYN</span>
+      </div>
+      {error && <small role="alert">{error}</small>}
+      <div className="lg-keypad-keys" onMouseDown={e => e.preventDefault()}>
+        {['1','2','3','4','5','6','7','8','9','0',','].map(key =>
+          <button key={key} type="button" disabled={saving} className={key === '0' ? 'lg-zero' : undefined}
+            onClick={() => press(key)}>{key}</button>)}
+        <button type="button" className="lg-erase" aria-label="Удалить цифру" disabled={saving}
+          onClick={() => press('Backspace')}><Delete/></button>
+        <button type="submit" disabled={saving} aria-label="Сохранить оплату"><Check/></button>
+      </div>
     </form>
-    {error && <small className="lg-quick-error" role="alert">{error}</small>}
-  </>
+  </div>,document.getElementById('root')!)
 }
 
 function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
@@ -137,7 +191,6 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
   const due = state === 'due'
   const price = amount(job.earnings)
   const priceLabel = price === undefined ? '—' : money(price)
-  const priceButton = useRef<HTMLButtonElement>(null)
   const press = useRef<{x: number; y: number; timer: number} | null>(null)
   const held = useRef(false)
   function stop() {
@@ -154,7 +207,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
       onSelect()
     }, 500)}
   }
-  return <article className={'lg-row lg-' + state + (selected ? ' lg-picked' : '')}>
+  return <article className={'lg-row lg-' + state + (selected || quickEditing ? ' lg-picked' : '')}>
     <div className="lg-main">
     <button type="button" aria-label={job.venue} className="lg-open" onPointerDown={start}
       title={stateNames[state]} aria-description={stateNames[state]} aria-pressed={selecting && due ? selected : undefined}
@@ -195,16 +248,13 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
         {Array.from(job.note.trim()).slice(0,10).join('')||'—'}
       </button>
       {quickPayments && due && !selecting
-        ? quickEditing
-          ? <QuickPayment job={job} onSave={onPay} onClose={() => onQuickClose(job.id)} onCancel={() => {
-              onQuickClose(job.id)
-              requestAnimationFrame(() => priceButton.current?.focus())
-            }}/>
-          : <button type="button" className="lg-price lg-quick-button" ref={priceButton}
-              aria-label={'Внести оплату · ' + job.venue} title="Внести оплату" onClick={() => onQuickOpen(job.id)}>
-              {priceLabel}<Pencil size={14}/>
-            </button>
+        ? <button type="button" className="lg-price lg-quick-button" aria-haspopup="dialog"
+            aria-label={'Внести оплату · ' + job.venue} title="Внести оплату" onClick={() => onQuickOpen(job.id)}>
+            {priceLabel}<Pencil size={14}/>
+          </button>
         : <span className="lg-price">{priceLabel}</span>}
+      {quickEditing && quickPayments && due && !selecting &&
+        <QuickPayment job={job} onSave={onPay} onClose={() => onQuickClose(job.id)}/>}
     </div>
   </article>
 }

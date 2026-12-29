@@ -117,20 +117,57 @@
 .lg-place strong {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
 .lg-place strong {font-size:15px; font-weight:700}
 .lg-price {font-weight:750}
-.lg-main>.lg-quick-button,.lg-quick-form {position:relative;min-width:0}
 .lg-main>.lg-quick-button {
+  position:relative;min-width:0;
   min-height:32px;gap:4px;padding:3px;border-radius:8px;
   background:var(--tint);color:var(--accent);font-weight:750;overflow-wrap:anywhere
 }
 .lg-main>.lg-quick-button:hover {background:var(--accent);color:var(--on-accent)}
-.lg-quick-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
-.lg-quick-form input {
-  grid-column:1/-1;width:100%;min-width:0;padding:4px;border:1px solid var(--line);border-radius:8px;
-  background:var(--paper);color:var(--ink);font:inherit;font-size:16px;text-align:center
+.shade.lg-keypad-shade {justify-items:start;padding:0}
+[data-theme=colored] .lg-keypad {
+  --paper:var(--surface);--bg:var(--base);
+  --tint:color-mix(in srgb,var(--accent) 12%,var(--surface))
 }
-.lg-quick-form button {min-height:28px;border-radius:8px;background:var(--tint);color:var(--accent)}
-.lg-quick-form button:hover:not(:disabled) {background:var(--accent);color:var(--on-accent)}
-.lg-quick-error {grid-column:1/-1;position:relative;text-align:right;font-size:12px}
+.lg-keypad {
+  display:flex;flex-direction:column;gap:clamp(4px,2cqh,8px);
+  width:clamp(min(280px,100%),50%,460px);height:min(100%,520px);
+  padding:clamp(8px,3cqh,18px);overflow:auto;overscroll-behavior:contain;
+  background:var(--paper);border-radius:0 16px 16px 0;box-shadow:var(--shadow);
+  color:var(--ink);outline:0
+}
+@keyframes lg-keypad-in {from {transform:translateX(-100%)}}
+@media (prefers-reduced-motion:no-preference) {
+  .lg-keypad {animation:lg-keypad-in 220ms ease-out}
+}
+.lg-keypad header {display:flex;align-items:center;gap:8px}
+.lg-keypad header strong {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:600}
+.lg-keypad header button {width:44px;height:44px;border-radius:10px;color:var(--muted)}
+.lg-keypad-display {
+  display:flex;align-items:baseline;justify-content:flex-end;gap:8px;
+  padding:0 8px 4px;color:var(--muted);font-size:14px;font-weight:600
+}
+.lg-keypad-display output {
+  min-width:0;overflow-wrap:anywhere;line-height:1.15;text-align:right;
+  font-size:clamp(24px,9cqh,35px);color:var(--ink)
+}
+.lg-keypad-display output[data-selected=true] {background:var(--tint);color:var(--accent);border-radius:4px}
+.lg-keypad [role=alert] {font-size:13px;overflow-wrap:anywhere}
+.lg-keypad-keys {
+  display:grid;flex:1;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(4,minmax(44px,1fr));gap:clamp(4px,2cqh,8px)
+}
+.lg-keypad-keys button {
+  font-size:clamp(20px,6cqh,29px);font-weight:600;border-radius:10px;
+  background:var(--bg);color:var(--ink)
+}
+.lg-keypad-keys .lg-zero {grid-column:span 2}
+.lg-keypad-keys .lg-erase {grid-area:1/4/3/5;color:var(--accent);background:var(--tint)}
+.lg-keypad-keys button[type=submit] {grid-area:3/4/5/5;color:var(--on-accent);background:var(--accent)}
+.lg-keypad button:active:enabled {filter:brightness(.88)}
+@media (hover:hover) {
+  .lg-keypad button:hover:enabled {background:var(--tint);color:var(--accent)}
+  .lg-keypad button[type=submit]:hover:enabled {background:var(--accent);color:var(--on-accent);filter:brightness(.94)}
+}
 .lg-driver svg {display:inline-block; vertical-align:middle; color:var(--accent)}
 .lg-root .lg-picked,.lg-root .lg-main:hover {background:var(--tint)}
 .lg-root .lg-picked .lg-main {box-shadow:inset 0 0 0 2px var(--accent)}
