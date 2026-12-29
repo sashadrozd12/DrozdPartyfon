@@ -261,7 +261,7 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
 
 export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, today, onCalendar }: Props) {
   const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
-  const [filter, setFilter] = usePreference<'unpaid' | 'paid'>('filter','unpaid',v=>v==='unpaid'||v==='paid')
+  const [filter, setFilter] = usePreference<'unpaid' | 'paid' | 'all'>('filter','unpaid',v=>v==='unpaid'||v==='paid'||v==='all')
   const [dates, setDates] = usePreference<DateRange | null>('ledgerDates', null, validDates)
   const [periodOpen, setPeriodOpen] = useState(false)
   const [ids, setIds] = useState<string[]>([])
@@ -269,7 +269,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
   const [quickId, setQuickId] = useState<string>()
   const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
-  const source = jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
+  const source = filter === 'all' ? jobs : jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
   // A payment may fall in a different period from the work itself.
   const received = filter === 'paid' ? income(source, dates?.from ?? '', dates?.to ?? '').received : null
   const rows = source.filter(j => !dates || intersects(j, dates.from, dates.to))
@@ -306,6 +306,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
         <div className="lg-period" role="group" aria-label="Показать работы">
           <button aria-pressed={filter === 'unpaid'} onClick={() => changeFilter('unpaid')}>Неоплаченные</button>
           <button aria-pressed={filter === 'paid'} onClick={() => changeFilter('paid')}>Оплаченные</button>
+          <button aria-pressed={filter === 'all'} onClick={() => changeFilter('all')}>Все</button>
         </div>
         <div className="lg-dates">
           <button type="button" aria-label="Выбрать даты" aria-haspopup="dialog" aria-expanded={periodOpen}
@@ -330,7 +331,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
     {periodOpen && <DatePicker today={today} value={dates ?? undefined} onChange={changeDates} onClose={() => setPeriodOpen(false)}/>}
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && <div className="lg-labels">
-        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>{quickPayments && filter === 'unpaid' && !selecting ? 'Оплата' : 'Цена'}</span>
+        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>{quickPayments && filter !== 'paid' && !selecting ? 'Оплата' : 'Цена'}</span>
       </div>}
       {rows.map(row => {
         const {id} = row.job
@@ -345,6 +346,7 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
           }}/>
       })}
       {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
+        : filter === 'all' ? 'Работ нет'
         : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Оплаченных работ нет'}</div>}
     </div>
     {note&&<Note job={note} close={()=>setNote(undefined)} save={onPay}/>}
