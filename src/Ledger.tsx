@@ -9,6 +9,7 @@ import { intersects, nextPay, recordedDates, status, summary, stateNames, workMi
 import DatePicker, { dateLabel, type DateRange } from './DatePicker.tsx'
 import { amount, income, money } from './money.ts'
 import { Payment } from './Payment.tsx'
+import { minskToday } from './time.ts'
 import type { Job } from './model.ts'
 import './ledger.css'
 import {usePreference} from './preferences'
@@ -19,6 +20,7 @@ type Props = {
   onAdd: () => void
   onCalendar: () => void
   onPay: (jobs: Job[]) => Promise<void>
+  quickPayments: boolean
   today: string
 }
 
@@ -85,13 +87,57 @@ function Note({job,close,save}:{job:Job;close:()=>void;save:Props['onPay']}){
   </div>,document.getElementById('root')!)
 }
 
-function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote }: {
+function QuickPayment({job, onSave, onClose, onCancel}: {
+  job: Job; onSave: Props['onPay']; onClose: () => void; onCancel: () => void
+}) {
+  const [value, setValue] = useState(job.earnings)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit() {
+    if (saving) return
+    if (amount(value) === undefined) {
+      setError('Введите сумму в BYN с точностью до копейки.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      await onSave([{...job, earnings: value.trim(), paidOn: minskToday()}])
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось сохранить оплату')
+      setSaving(false)
+    }
+  }
+
+  return <>
+    <form className="lg-quick-form" onSubmit={e => {e.preventDefault(); void submit()}}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && !saving) {e.stopPropagation(); onCancel()}
+      }}>
+      <input autoFocus aria-label={'Сумма, BYN · ' + job.venue} type="text" inputMode="decimal" autoComplete="off"
+        placeholder="0,00" value={value} readOnly={saving} onFocus={e => e.currentTarget.select()}
+        onChange={e => {setValue(e.target.value); setError('')}}/>
+      <button type="submit" disabled={saving} aria-label="Сохранить оплату" title="Сохранить оплату"><Check size={16}/></button>
+      <button type="button" disabled={saving} onClick={onCancel} aria-label="Закрыть ввод суммы" title="Закрыть ввод суммы"><X size={16}/></button>
+    </form>
+    {error && <small className="lg-quick-error" role="alert">{error}</small>}
+  </>
+}
+
+function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
+  quickPayments, quickEditing, onQuickOpen, onQuickClose, onPay }: {
   row: Row; view: View; max: number; selected: boolean; selecting: boolean
   onSelect: () => void; onOpen: () => void; onNote:()=>void
+  quickPayments: boolean; quickEditing: boolean
+  onQuickOpen: (id: string) => void; onQuickClose: (id: string) => void; onPay: Props['onPay']
 }) {
   const {job, first, last, state, hours, minutes} = row
   const due = state === 'due'
   const price = amount(job.earnings)
+  const priceLabel = price === undefined ? '—' : money(price)
+  const priceButton = useRef<HTMLButtonElement>(null)
   const press = useRef<{x: number; y: number; timer: number} | null>(null)
   const held = useRef(false)
   function stop() {
@@ -148,18 +194,29 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote 
       <button className="lg-comment" aria-label={'Комментарий · '+job.venue} disabled={selecting} onClick={onNote}>
         {Array.from(job.note.trim()).slice(0,10).join('')||'—'}
       </button>
-      <span className="lg-price">{price === undefined ? '—' : money(price)}</span>
+      {quickPayments && due && !selecting
+        ? quickEditing
+          ? <QuickPayment job={job} onSave={onPay} onClose={() => onQuickClose(job.id)} onCancel={() => {
+              onQuickClose(job.id)
+              requestAnimationFrame(() => priceButton.current?.focus())
+            }}/>
+          : <button type="button" className="lg-price lg-quick-button" ref={priceButton}
+              aria-label={'Внести оплату · ' + job.venue} title="Внести оплату" onClick={() => onQuickOpen(job.id)}>
+              {priceLabel}<Pencil size={14}/>
+            </button>
+        : <span className="lg-price">{priceLabel}</span>}
     </div>
   </article>
 }
 
-export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }: Props) {
+export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, today, onCalendar }: Props) {
   const [view, setView] = usePreference<View>('ledger','table',v=>views.some(([key])=>key===v))
   const [filter, setFilter] = usePreference<'unpaid' | 'paid'>('filter','unpaid',v=>v==='unpaid'||v==='paid')
   const [dates, setDates] = usePreference<DateRange | null>('ledgerDates', null, validDates)
   const [periodOpen, setPeriodOpen] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [payment, setPayment] = useState(false)
+  const [quickId, setQuickId] = useState<string>()
   const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
   const source = jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
@@ -171,12 +228,20 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
+  useEffect(() => {
+    if (!quickPayments) setQuickId(undefined)
+  }, [quickPayments])
+  const closeQuick = (id: string) => {
+    setQuickId(active => active === id ? undefined : active)
+  }
   function changeFilter(value: typeof filter) {
     setFilter(value)
+    setQuickId(undefined)
     setIds([])
   }
   function changeDates(value: DateRange | null) {
     setDates(value)
+    setQuickId(undefined)
     setPeriodOpen(false)
     setIds([])
   }
@@ -215,14 +280,19 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, today, onCalendar }
     {periodOpen && <DatePicker today={today} value={dates ?? undefined} onChange={changeDates} onClose={() => setPeriodOpen(false)}/>}
     <div className={'lg-list lg-' + view}>
       {rows.length > 0 && <div className="lg-labels">
-        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>Цена</span>
+        <span>Дата</span><span>Площадка</span><span>Монтаж</span><span>Демонтаж</span><span>Дежурство</span><span>Водитель</span><span>Приоритет</span><span>Комментарий</span><span>{quickPayments && filter === 'unpaid' && !selecting ? 'Оплата' : 'Цена'}</span>
       </div>}
       {rows.map(row => {
         const {id} = row.job
         return <JobRow key={id} {...{row, view, max, selecting}} selected={ids.includes(id)}
+          quickPayments={quickPayments} quickEditing={quickId === id} onPay={onPay}
+          onQuickOpen={setQuickId} onQuickClose={closeQuick}
           onOpen={() => onOpen(row.job)}
           onNote={()=>setNote(row.job)}
-          onSelect={() => setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])}/>
+          onSelect={() => {
+            setQuickId(undefined)
+            setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : [...prev,id])
+          }}/>
       })}
       {!rows.length && <div className="lg-empty">{dates ? 'За этот период работ нет'
         : filter === 'unpaid' ? 'Неоплаченных работ нет' : 'Оплаченных работ нет'}</div>}

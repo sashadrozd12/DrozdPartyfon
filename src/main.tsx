@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines,BookOpen,BriefcaseBusiness,CalendarRange,Ellipsis,LogOut,Plus,Settings2,X} from 'lucide-react'
+import {AudioLines,BookOpen,BriefcaseBusiness,CalendarRange,Check,Ellipsis,LogOut,Plus,Settings2,Wallet,X} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './app.css'
 import Calendar from './Calendar'
@@ -93,6 +93,7 @@ function App(){
   const [page,setPage]=useState<Page>('calendar')
   const [resetDate,setResetDate]=useState(0)
   const [popup,pop]=useState<Popup>(null)
+  const [quickPayments,setQuickPayments]=useState(false)
   const [editorId,edit]=useState<string>()
   const editor=editorId==='new'?'new':jobs?.find(job=>job.id===editorId)
   const [fault,setFault]=useState('')
@@ -115,6 +116,7 @@ function App(){
   }
   function clearSession(){
     restoreProfile()
+    setQuickPayments(false)
     setJobs(null);edit(undefined);pop(null);setFocus(undefined);setPage('calendar');setFault('')
     recordRoute({page:'calendar'},true)
   }
@@ -209,9 +211,15 @@ function App(){
           {!configured&&<span className="demo" title="Пример с вымышленными данными. Изменения хранятся до перезагрузки.">Демо</span>}
           {page==='calendar'&&<button className="btn primary add-job" onClick={add}><Plus/>Добавить<span> работу</span></button>}
           <div className="menu-anchor" ref={menu}>
-            <button className="icon-btn menu-toggle" aria-label="Меню" aria-expanded={popup==='menu'} onClick={()=>pop(popup==='menu'?null:'menu')}><Ellipsis/></button>
+            <button className="icon-btn menu-toggle" aria-label="Меню" aria-expanded={popup==='menu'}
+              data-quick-payments={page==='ledger'&&quickPayments} onClick={()=>pop(popup==='menu'?null:'menu')}><Ellipsis/></button>
             {popup==='menu'&&<div className="app-menu">
               {page==='calendar'&&<button onClick={()=>{setFocus(undefined);setResetDate(n=>n+1);pop(null)}}><CalendarRange/>Сегодня</button>}
+              {page==='ledger'&&<button aria-pressed={quickPayments} onClick={()=>{
+                setQuickPayments(active=>!active)
+                pop(null)
+                menu.current?.querySelector('button')?.focus()
+              }}>{quickPayments?<Check/>:<Wallet/>}Быстрый ввод оплат</button>}
               <button onClick={()=>dialog('tutorial')}><BookOpen/>Туториал</button>
               <button onClick={()=>dialog('settings')}><Settings2/>Настройки</button>
               {configured?<button onClick={signOut}><LogOut/>Выйти</button>:<p>Демо. Изменения действуют до перезагрузки страницы.</p>}
@@ -220,7 +228,7 @@ function App(){
           </div>
         </div>
       </header>
-      {page==='calendar'?<Calendar key={focus?.id??resetDate} initialDay={focus?.day} {...common} onSave={persist} onLedger={()=>select('ledger')}/>:<Ledger {...common} onPay={persist} onCalendar={()=>select('calendar')}/>}
+      {page==='calendar'?<Calendar key={focus?.id??resetDate} initialDay={focus?.day} {...common} onSave={persist} onLedger={()=>select('ledger')}/>:<Ledger {...common} quickPayments={quickPayments} onPay={persist} onCalendar={()=>select('calendar')}/>}
     </div>
     {editor&&<Editor jobs={jobs} key={editor==='new'?'new':editor.id} job={editor==='new'?undefined:editor}
       onClose={back} onSave={async j=>{
