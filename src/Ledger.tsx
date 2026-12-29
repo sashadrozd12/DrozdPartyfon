@@ -45,7 +45,7 @@ function jobDates(job: Job) {
 
 function rowFor(job: Job, today: string) {
   return {
-    job, ...jobDates(job),
+    job, price: amount(job.earnings), ...jobDates(job),
     state: status(job, today), hours: summary(job),
     minutes: workMinutes(job),
   }
@@ -187,9 +187,8 @@ function JobRow({ row, view, max, selected, selecting, onSelect, onOpen, onNote,
   quickPayments: boolean; quickEditing: boolean
   onQuickOpen: (id: string) => void; onQuickClose: (id: string) => void; onPay: Props['onPay']
 }) {
-  const {job, first, last, state, hours, minutes} = row
+  const {job, first, last, state, hours, minutes, price} = row
   const due = state === 'due'
-  const price = amount(job.earnings)
   const priceLabel = price === undefined ? '—' : money(price)
   const press = useRef<{x: number; y: number; timer: number} | null>(null)
   const held = useRef(false)
@@ -270,11 +269,12 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
   const [note,setNote]=useState<Job>()
   const payDay = nextPay(today)
   const source = filter === 'all' ? jobs : jobs.filter(j => Boolean(j.paidOn) === (filter === 'paid'))
-  // A payment may fall in a different period from the work itself.
-  const received = filter === 'paid' ? income(source, dates?.from ?? '', dates?.to ?? '').received : null
   const rows = source.filter(j => !dates || intersects(j, dates.from, dates.to))
     .map(j => rowFor(j, today))
     .sort((a,b) => b.first.localeCompare(a.first))
+  // A payment may fall in a different period from the work itself.
+  const total = filter === 'all' ? rows.reduce((sum, row) => sum + (row.price ?? 0), 0)
+    : filter === 'paid' ? income(source, dates?.from ?? '', dates?.to ?? '').received : null
   const max = rows.reduce((v,r) => Math.max(v, r.minutes.setup, r.minutes.teardown), 1)
   const selected = rows.filter(r => r.state === 'due' && ids.includes(r.job.id))
   const selecting = selected.length > 0
@@ -316,8 +316,9 @@ export default function Ledger({ jobs, onOpen, onAdd, onPay, quickPayments, toda
           {dates && <button type="button" aria-label="Сбросить даты" title="Сбросить даты" onClick={() => changeDates(null)}><X/></button>}
         </div>
         <div className="lg-figures">
-          {received !== null && <div className="lg-received" aria-live="polite" title="Суммы оплаченных работ по дате оплаты">
-            <span>Получено</span> <b>{money(received)}</b>
+          {total !== null && <div className="lg-received" aria-live="polite"
+            title={filter === 'all' ? 'Сумма цен всех работ в списке' : 'Суммы оплаченных работ по дате оплаты'}>
+            <span>{filter === 'all' ? 'Итого' : 'Получено'}</span> <b>{money(total)}</b>
           </div>}
           <div className="lg-next"><Wallet size={16}/><span>Выплата</span> <b>≈ {shortDate(payDay)}</b></div>
         </div>
